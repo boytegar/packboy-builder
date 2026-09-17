@@ -85,6 +85,29 @@ func TestRenderContextBar_NoNegativePercent(t *testing.T) {
 	}
 }
 
+// TestRenderContextBar_FrameFacesOutward pins the frame glyph direction and
+// weight. The arms are half blocks, not one-eighth blocks: the leading ▌ inks
+// its left half and the trailing ▐ its right half, so the arm reads as part of
+// the bar instead of leaving a 7/8-cell gap before the first fill cell. Swapping
+// the arms puts that gap on the left and the bar looks indented next to the
+// rows above it.
+func TestRenderContextBar_FrameFacesOutward(t *testing.T) {
+	got := stripANSI(RenderContextBar(71, 100))
+	runes := []rune(got)
+	if len(runes) == 0 {
+		t.Fatal("empty bar")
+	}
+	if runes[0] != '▌' {
+		t.Errorf("leading frame = %q (U+%04X), want ▌ (U+258C, ink on the left)", runes[0], runes[0])
+	}
+	// The frame body runs from the leading arm to the space before the percent.
+	body := strings.Fields(got)[0] // "▌███░░░▐"
+	frame := []rune(body)
+	if last := frame[len(frame)-1]; last != '▐' {
+		t.Errorf("trailing frame = %q (U+%04X), want ▐ (U+2590, ink on the right)", last, last)
+	}
+}
+
 func TestRenderContextLabel(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -157,7 +180,7 @@ func TestRenderCompressionsBadge(t *testing.T) {
 func TestFitStatusSegments_DropsInPriorityOrder(t *testing.T) {
 	// Priorities: 1=highest (drops last), 4=lowest (drops first).
 	segments := []statusSegment{
-		{text: "▕bar▏ 71%", priority: 1},
+		{text: "▌bar▐ 71%", priority: 1},
 		{text: "ctx 142K/200K", priority: 2},
 		{text: "compacted ×2", priority: 3},
 		{text: "$0.04", priority: 4},
@@ -177,7 +200,7 @@ func TestFitStatusSegments_DropsInPriorityOrder(t *testing.T) {
 	// Narrow (~30 cols): lowest-priority segments drop first.
 	got = fitStatusSegments(segments, 30, 3)
 	joined := strings.Join(got, " · ")
-	if !strings.Contains(joined, "▕bar▏ 71%") {
+	if !strings.Contains(joined, "▌bar▐ 71%") {
 		t.Errorf("priority-1 segment should survive at width 30; got %q", joined)
 	}
 	if strings.Contains(joined, "$0.04") {
@@ -255,8 +278,8 @@ func TestRenderModeStatus_ContextRendersBelowEffort(t *testing.T) {
 	if !strings.Contains(lines[2], "ctx 142.0k/200.0k") {
 		t.Errorf("ctx label must render below effort; got %q", lines[2])
 	}
-	// The bar now leads the row: "▕███░░░░░░░▏ 71% · ctx 142.0k/200.0k".
-	barIdx := strings.Index(lines[2], "▏ 71%")
+	// The bar now leads the row: "▌███░░░░░░░▐ 71% · ctx 142.0k/200.0k".
+	barIdx := strings.Index(lines[2], "▐ 71%")
 	labelIdx := strings.Index(lines[2], "ctx 142.0k/200.0k")
 	if barIdx < 0 {
 		t.Fatalf("context bar must render on the ctx row; got %q", lines[2])
@@ -266,10 +289,10 @@ func TestRenderModeStatus_ContextRendersBelowEffort(t *testing.T) {
 	}
 }
 
-// TestRenderModeStatus_ContextRowFlushLeft pins the flush-left ctx row: the
-// mode and effort rows keep their gutter, but the bar row starts at column 0
-// so the usage bar is not pushed in from the left edge.
-func TestRenderModeStatus_ContextRowFlushLeft(t *testing.T) {
+// TestRenderModeStatus_RowsShareGutter pins the uniform left gutter: the mode
+// row, the effort row, and the ctx (usage bar) row all start at the same
+// column, so the block reads as one aligned stack rather than a ragged edge.
+func TestRenderModeStatus_RowsShareGutter(t *testing.T) {
 	out := stripANSI(RenderModeStatus(OperationModeParams{
 		ModelName:      "gpt-test-long-name",
 		InputTokens:    142_000,
@@ -281,14 +304,18 @@ func TestRenderModeStatus_ContextRowFlushLeft(t *testing.T) {
 	if len(lines) < 3 {
 		t.Fatalf("want model row + effort row + ctx row; got %d lines: %q", len(lines), out)
 	}
-	if !strings.HasPrefix(lines[0], "  ") {
-		t.Errorf("mode row keeps its gutter; got %q", lines[0])
+	gutter := len(lines[1]) - len(strings.TrimLeft(lines[1], " "))
+	if gutter == 0 {
+		t.Fatalf("effort row must carry the gutter; got %q", lines[1])
 	}
-	if !strings.HasPrefix(lines[1], "  ") {
-		t.Errorf("effort row keeps its gutter; got %q", lines[1])
+	if got := len(lines[0]) - len(strings.TrimLeft(lines[0], " ")); got != gutter {
+		t.Errorf("mode row gutter = %d, want %d (must match effort); got %q", got, gutter, lines[0])
 	}
-	if !strings.HasPrefix(lines[2], "▕") {
-		t.Errorf("ctx row must start flush left with the bar frame; got %q", lines[2])
+	if got := len(lines[2]) - len(strings.TrimLeft(lines[2], " ")); got != gutter {
+		t.Errorf("ctx row gutter = %d, want %d (must match effort); got %q", got, gutter, lines[2])
+	}
+	if !strings.HasPrefix(strings.TrimLeft(lines[2], " "), "▌") {
+		t.Errorf("ctx row must lead with the bar frame; got %q", lines[2])
 	}
 }
 
@@ -337,7 +364,7 @@ func TestRenderStatusCluster_ContextBarSurvivesAtMediumWidth(t *testing.T) {
 	if !strings.Contains(out, "ctx") {
 		t.Errorf("ctx label must survive at width 70; got %q", out)
 	}
-	if !strings.Contains(out, "▕") {
+	if !strings.Contains(out, "▌") {
 		t.Errorf("context bar must survive at width 70; got %q", out)
 	}
 }
@@ -357,8 +384,8 @@ func TestRenderContextLine_BarFlexesToWidth(t *testing.T) {
 			if !strings.Contains(ln, "ctx") {
 				continue
 			}
-			start := strings.Index(ln, "▕")
-			end := strings.Index(ln, "▏")
+			start := strings.Index(ln, "▌")
+			end := strings.Index(ln, "▐")
 			if start < 0 || end <= start {
 				return 0 // bar dropped at this width
 			}

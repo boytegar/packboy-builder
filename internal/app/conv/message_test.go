@@ -272,7 +272,7 @@ func TestRenderModeStatusShowsTokenUsageWithModel(t *testing.T) {
 	if !strings.Contains(visible, "claude-sonnet-4-6") {
 		t.Fatalf("RenderModeStatus() = %q, want model name", visible)
 	}
-	if !strings.Contains(visible, "▕") || !strings.Contains(visible, "▏ 71%") {
+	if !strings.Contains(visible, "▌") || !strings.Contains(visible, "▐ 71%") {
 		t.Fatalf("RenderModeStatus() = %q, want bar with percent", visible)
 	}
 	// The numeric label rides alongside the bar.
@@ -299,10 +299,10 @@ func TestRenderModeStatusAlwaysShowsBar(t *testing.T) {
 	if !strings.Contains(visible, "ctx 142.0k/200.0k") {
 		t.Fatalf("numeric ctx label should always show; got %q", visible)
 	}
-	if !strings.Contains(visible, "▕") || !strings.Contains(visible, "▏ 71%") {
+	if !strings.Contains(visible, "▌") || !strings.Contains(visible, "▐ 71%") {
 		t.Fatalf("visual bar should always render; got %q", visible)
 	}
-	if barIdx, labelIdx := strings.Index(visible, "▏ 71%"), strings.Index(visible, "ctx 142.0k/200.0k"); labelIdx < barIdx {
+	if barIdx, labelIdx := strings.Index(visible, "▐ 71%"), strings.Index(visible, "ctx 142.0k/200.0k"); labelIdx < barIdx {
 		t.Fatalf("bar must lead the ctx label; got %q", visible)
 	}
 }
@@ -319,7 +319,7 @@ func TestRenderModeStatusShowsCompactHintNearLimit(t *testing.T) {
 		t.Fatalf("want model name in %q", visible)
 	}
 	// Bar should appear exactly once: fail if EITHER count is wrong.
-	if strings.Count(visible, "▏ ") != 1 || strings.Count(visible, "%") != 1 {
+	if strings.Count(visible, "▐ ") != 1 || strings.Count(visible, "%") != 1 {
 		t.Fatalf("want unified context display (single bar + percent) in %q", visible)
 	}
 	if !strings.Contains(visible, "compact at") && !strings.Contains(visible, "auto-compact") {
@@ -368,7 +368,7 @@ func TestRenderModeStatusShowsPlaceholderWhenLimitUnknown(t *testing.T) {
 	visible := stripANSI(rendered)
 	// The bar flexes to the row, so assert the placeholder frame + dash run
 	// rather than a fixed 10-cell body.
-	if !strings.Contains(visible, "▕-") || !strings.Contains(visible, "-▏") {
+	if !strings.Contains(visible, "▌-") || !strings.Contains(visible, "-▐") {
 		t.Errorf("want placeholder bar frame with dashes when limit unknown; got %q", visible)
 	}
 	if !strings.Contains(visible, "--") {

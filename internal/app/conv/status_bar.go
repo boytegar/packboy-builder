@@ -33,8 +33,13 @@ const (
 	contextBarMinCells = 4
 
 	// contextBarFrameCols is the fixed overhead of the bar's own frame: the
-	// two vertical line glyphs (▕ ▏) bracketing the cells.
+	// two half-block glyphs (▌ ▐) bracketing the cells.
 	contextBarFrameCols = 2
+
+	// contextRowIndent is the gutter RenderModeStatus prepends to the context
+	// row so it lines up with the mode and effort rows above it — the whole
+	// status block then shares one left edge. The flex budget subtracts it.
+	contextRowIndent = 2
 )
 
 // contextTier classifies a context-window fill percentage into one of
@@ -88,12 +93,15 @@ func (t contextTier) style() lipgloss.Style {
 // RenderContextBar renders the bar with the default 10-cell body, used when
 // the caller has no terminal width to flex against:
 //
-//	"▕██████░░░░▏ 71%"   normal case
-//	"▕----------▏ --"    when limit is 0 (unknown)
+//	"▌██████░░░░▐ 71%"   normal case
+//	"▌----------▐ --"    when limit is 0 (unknown)
 //
-// The frame uses vertical line glyphs (▕/▏) instead of brackets so the bar
-// body and the frame share the same full-block cell height; bracket arms like
-// [] are taller than the bar fill, causing a visual mis-match.
+// The frame uses half-block glyphs (▌/▐) instead of brackets so the bar
+// body and the frame share the same cell height; bracket arms like [] are
+// taller than the bar fill, causing a visual mis-match. The arms face outward
+// — leading ▌ inks its left half, trailing ▐ its right half — so each arm
+// shares its cell with the bar rather than leaving a 7/8-cell gap before the
+// first fill cell.
 func RenderContextBar(used, limit int) string {
 	return renderContextBar(used, limit, contextBarWidth)
 }
@@ -106,7 +114,7 @@ func renderContextBar(used, limit, cells int) string {
 	}
 	if limit <= 0 {
 		dim := lipgloss.NewStyle().Foreground(kit.CurrentTheme.Muted)
-		return dim.Render("▕" + strings.Repeat("-", cells) + "▏ --")
+		return dim.Render("▌" + strings.Repeat("-", cells) + "▐ --")
 	}
 	if used < 0 {
 		used = 0
@@ -121,7 +129,7 @@ func renderContextBar(used, limit, cells int) string {
 	}
 	bar := strings.Repeat("█", filled) + strings.Repeat("░", cells-filled)
 	style := classifyContextTier(pct).style()
-	return style.Render(fmt.Sprintf("▕%s▏ %d%%", bar, int(pct+0.5)))
+	return style.Render(fmt.Sprintf("▌%s▐ %d%%", bar, int(pct+0.5)))
 }
 
 // contextLabel renders the muted "ctx used/limit" segment. An empty limitText
@@ -289,11 +297,11 @@ func RenderModeStatus(params OperationModeParams) string {
 		second = strings.Join(secondParts, " ") + RenderPersonaTag(params.Persona)
 	}
 
-	// Third line: context usage, below effort, flush left so the usage bar is
-	// not pushed in from the terminal edge.
+	// Third line: context usage, below effort, sharing the same left gutter so
+	// the mode, effort, and usage rows all start on one column.
 	third := ""
 	if ctxLine := renderContextLine(params); ctxLine != "" {
-		third = ctxLine
+		third = strings.Repeat(" ", contextRowIndent) + ctxLine
 	}
 
 	lines := []string{primary}
@@ -308,10 +316,11 @@ func RenderModeStatus(params OperationModeParams) string {
 }
 
 // contextBarCellsFor estimates the bar body cells that fit on the context row.
-// The row runs flush left (no gutter) and every segment is joined by ` · `.
-// `label` and `hint` are reserved first — the bar takes what is left, so it can
-// never cover or crowd them out. The estimate assumes the widest percent text
-// (" 100%"); the caller trims any surplus after rendering, so the row is exact.
+// The row carries the contextRowIndent gutter and every segment is joined by
+// ` · `. `label` and `hint` are reserved first — the bar takes what is left, so
+// it can never cover or crowd them out. The estimate assumes the widest percent
+// text (" 100%"); the caller trims any surplus after rendering, so the row is
+// exact.
 func contextBarCellsFor(width int, label, hint string) int {
 	if width <= 0 {
 		return contextBarWidth
@@ -324,7 +333,7 @@ func contextBarCellsFor(width int, label, hint string) int {
 	if hint != "" {
 		reserved += lipgloss.Width(hint) + sepCols
 	}
-	return width - reserved - contextBarFrameCols
+	return width - contextRowIndent - reserved - contextBarFrameCols
 }
 
 // renderContextLine composes the context-usage row: the visual bar (left) then
@@ -353,9 +362,9 @@ func renderContextLine(p OperationModeParams) string {
 		return out
 	}
 
-	// The ctx row is flush left (no gutter), so the fit budget is the full
-	// terminal width.
-	budget := p.Width
+	// The row is rendered with a contextRowIndent gutter by RenderModeStatus, so
+	// the fit budget is the width minus that gutter.
+	budget := p.Width - contextRowIndent
 
 	cells := contextBarCellsFor(p.Width, label, hint)
 	bar := ""
