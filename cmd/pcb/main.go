@@ -50,6 +50,7 @@ var cliOpts struct {
 
 	pluginDir string
 	persona   string // --persona: persona name to activate on startup
+	yolo      bool   // --yolo: bypass permissions for this launch only
 }
 
 func init() {
@@ -64,6 +65,7 @@ func init() {
 	rootCmd.Flags().BoolVarP(&cliOpts.resume, "resume", "r", false, "Select and resume a previous session")
 	rootCmd.PersistentFlags().StringVar(&cliOpts.pluginDir, "plugin-dir", "", "Load plugins from a specific directory")
 	rootCmd.Flags().StringVar(&cliOpts.persona, "persona", "", "Activate a persona on startup")
+	rootCmd.Flags().BoolVar(&cliOpts.yolo, "yolo", false, "Bypass permissions for this launch (auto-accept all tool calls)")
 
 	// Register flags on version subcommand
 	versionCmd.Flags().Bool("json", false, "Output version information in JSON format")
@@ -123,6 +125,7 @@ Non-interactive mode:
 			Continue:  cliOpts.cont,
 			Resume:    cliOpts.resume,
 			ResumeID:  resumeID,
+			Yolo:      cliOpts.yolo,
 		}
 		if err := app.Run(opts); err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
@@ -237,6 +240,7 @@ Session:
   pcb -r <session-id>        Resume a specific session by ID
   pcb --plugin-dir <path>    Load plugins from a specific directory
   pcb --persona <name>       Activate a persona on startup
+  pcb --yolo                 Bypass permissions for this launch only
 
 Commands:
   version      Print version and build information

@@ -116,5 +116,17 @@ func (c *client) ListModels(ctx context.Context) ([]llm.ModelInfo, error) {
 	return models, nil
 }
 
-// Ensure client implements Provider.
+// ThinkingEfforts returns standard effort levels for all models.
+// Custom providers are OpenAI-compatible, so we expose the full range.
+func (c *client) ThinkingEfforts(model string) []string {
+	return llm.StandardEfforts
+}
+
+// DefaultThinkingEffort returns the default effort for custom models.
+func (c *client) DefaultThinkingEffort(model string) string {
+	return llm.EffortMedium
+}
+
+// Ensure client implements Provider and ThinkingEffortProvider.
 var _ llm.Provider = (*client)(nil)
+var _ llm.ThinkingEffortProvider = (*client)(nil)

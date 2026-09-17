@@ -70,7 +70,7 @@ approve once, `A` to approve-all for this session.
 | Approve all pending of this kind | `A` |
 | Reject pending tool call | `N` |
 | Toggle permission mode | `Shift+Tab` |
-| Bypass permissions (auto-accept all) | `/yolo` (or `/yolo on` / `/yolo off`) |
+| Bypass permissions (auto-accept all) | `/yolo` (or `/yolo on` / `/yolo off`), or `pcb --yolo` at launch |
 | Expand tool details | `Ctrl+O` |
 | Cancel in-flight turn | `Ctrl+C` |
 | Exit | `Ctrl+D` or `/exit` |
@@ -85,6 +85,7 @@ approve once, `A` to approve-all for this session.
 pcb "explain this function"          # one-shot, prints answer and exits
 cat main.go | pcb "review"           # piped input
 pcb --continue                       # resume the last session
+pcb --yolo                           # start with tool calls auto-accepted (this launch only)
 ```
 
 ## Where Configuration Lives

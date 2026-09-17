@@ -2,7 +2,10 @@
 // It provides support for connecting to MCP servers via STDIO, HTTP, and SSE transports.
 package mcp
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"strings"
+)
 
 // TransportType defines the type of MCP transport
 type TransportType string
@@ -39,6 +42,21 @@ type ServerConfig struct {
 	URL     string            `json:"url,omitempty"`
 	Headers map[string]string `json:"headers,omitempty"`
 
+	// Tools is an optional allowlist of bare MCP tool names (without the
+	// mcp__<server>__ prefix). When non-empty, only the listed tools are
+	// published to the model and callable; every other tool the server
+	// advertises is dropped from the request entirely. This is the
+	// per-server counterpart to the global DisabledTools setting: a server
+	// can advertise hundreds of tools, and each schema is re-sent on every
+	// request, so the allowlist is the coarse cut and the global setting is
+	// the per-tool refinement.
+	Tools []string `json:"tools,omitempty"`
+
+	// DisabledTools is an optional denylist of bare MCP tool names. It is
+	// applied after Tools: a tool on both lists is dropped. Names match
+	// case-insensitively.
+	DisabledTools []string `json:"disabledTools,omitempty"`
+
 	// Scope indicates where this config was loaded from
 	Scope Scope `json:"-"`
 }
@@ -52,6 +70,41 @@ func (c *ServerConfig) GetType() TransportType {
 		return TransportSTDIO
 	}
 	return c.Type
+}
+
+// AllowsTool reports whether the bare MCP tool name (without the
+// mcp__<server>__ prefix) passes this server's tool filter. Matching is
+// case-insensitive and whitespace-trimmed.
+//
+// An empty Tools means "no allowlist" — every tool is admitted. DisabledTools
+// is checked afterwards, so a name on both lists is rejected. An unconfigured
+// server therefore admits everything, preserving the pre-filter behaviour.
+func (c *ServerConfig) AllowsTool(name string) bool {
+	name = strings.ToLower(strings.TrimSpace(name))
+	if name == "" {
+		return false
+	}
+
+	if len(c.Tools) > 0 {
+		if !containsToolName(c.Tools, name) {
+			return false
+		}
+	}
+	if containsToolName(c.DisabledTools, name) {
+		return false
+	}
+	return true
+}
+
+// containsToolName reports whether names holds target, comparing
+// case-insensitively and ignoring surrounding whitespace.
+func containsToolName(names []string, target string) bool {
+	for _, n := range names {
+		if strings.ToLower(strings.TrimSpace(n)) == target {
+			return true
+		}
+	}
+	return false
 }
 
 // MCPConfig represents the mcp.json configuration file format

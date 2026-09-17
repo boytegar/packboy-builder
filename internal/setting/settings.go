@@ -62,11 +62,6 @@ type Data struct {
 	// legitimately slow prompt gate (e.g. a network-backed secret scanner). A
 	// valid time.Duration string (e.g. "5s", "20s"); empty = the 5s default.
 	HookUITimeout string `json:"hookUITimeout,omitempty"`
-	// ContextBar toggles the visual context-usage bar ([██████░░░░] 71%) in
-	// the status line. Pointer so an explicit "off" persists distinctly from
-	// "unset"; nil (unset) means off — the bar is opt-in. The numeric
-	// "ctx X/Y" label is unaffected and always shows.
-	ContextBar *bool `json:"contextBar,omitempty"`
 	// TokenLimit is a global override for the model's context window (input
 	// token limit), in tokens. When set to a positive integer it takes the
 	// highest priority — above the per-model tokenLimits in providers.json and
@@ -449,12 +444,6 @@ func (s SelfLearnSettings) Validate() error {
 		)
 	}
 	return nil
-}
-
-// ShowContextBar reports whether the visual context-usage bar is enabled.
-// Nil (unset) resolves to off — the bar is opt-in.
-func (s *Data) ShowContextBar() bool {
-	return s != nil && s.ContextBar != nil && *s.ContextBar
 }
 
 // BypassEnabledOn reports whether the persisted bypass-permissions toggle is
@@ -902,10 +891,6 @@ func (s *Data) Clone() *Data {
 	if s.BypassEnabled != nil {
 		v := *s.BypassEnabled
 		dst.BypassEnabled = &v
-	}
-	if s.ContextBar != nil {
-		v := *s.ContextBar
-		dst.ContextBar = &v
 	}
 	for k, v := range s.Env {
 		dst.Env[k] = v

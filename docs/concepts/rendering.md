@@ -99,7 +99,8 @@ View()
         ├─ textarea
         ├─ suggestion list     ── /-command and @-file autocomplete
         ├─ separator
-        └─ status line         ── model name, tokens, mode
+        └─ status block        ── mode + model name / effort
+                                   / bar (flexes to width) NN% · ctx X/Y
 ```
 
 Popups (full-screen) and modals (wrapped) look like the same idea but

@@ -133,7 +133,7 @@ func TestHelpCommand(t *testing.T) {
 	}
 
 	output := string(out)
-	for _, expected := range []string{"-p", "--continue", "--resume", "pcb -r <session-id>", "--plugin-dir", "--persona", "version"} {
+	for _, expected := range []string{"-p", "--continue", "--resume", "pcb -r <session-id>", "--plugin-dir", "--persona", "--yolo", "version"} {
 		if !strings.Contains(output, expected) {
 			t.Errorf("help output missing %q\nfull output:\n%s", expected, output)
 		}

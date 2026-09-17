@@ -627,20 +627,6 @@ func SaveTheme(t string) error {
 	return nil
 }
 
-// SaveContextBar persists the context-usage bar on/off choice to
-// ~/.pcb/settings.json. The value is written as an explicit pointer so an
-// "off" choice overrides any inherited "on" instead of being dropped as a
-// zero value (see Data.ContextBar).
-func SaveContextBar(on bool) error {
-	if err := NewLoader().SaveToUser(&Data{ContextBar: &on}); err != nil {
-		return err
-	}
-	loadedSettingsMu.Lock()
-	loadedSettings = nil
-	loadedSettingsMu.Unlock()
-	return nil
-}
-
 // SaveBypassEnabled persists the /yolo bypass-permissions toggle to
 // ~/.pcb/settings.json so it survives restarts independent of the operation
 // mode. Written as an explicit pointer so "off" overrides an inherited "on"

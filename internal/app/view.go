@@ -307,11 +307,10 @@ func (m model) renderInputView() string {
 	return prompt + hangComposerRows(m.userInput.RenderTextarea())
 }
 
-// renderEffortLine produces a compact "effort: high" label shown above the
-// text input so the user can always see the active thinking effort level.
-// on the reserved image/warning line, left-aligned with the textarea gutter.
-// Returns "" when no images are pending so no blank line is inserted. Each
-// badge mirrors the inline token's label (e.g. "[iniga-.png #2]") so the
+// renderImageBadgeLine draws the pending-image badges on the reserved
+// image/warning line above the text input, left-aligned with the textarea
+// gutter. Returns "" when no images are pending so no blank line is inserted.
+// Each badge mirrors the inline token's label (e.g. "[iniga-.png #2]") so the
 // above-text badge and the in-text token read identically.
 func (m model) renderImageBadgeLine() string {
 	if len(m.userInput.Images.Pending) == 0 {
@@ -483,7 +482,6 @@ func (m model) renderModeStatus() string {
 		StatusMessage:     m.userInput.Provider.StatusMessage,
 		ConversationCost:  m.env.ConversationCost,
 		Compressions:      m.env.Compressions,
-		ShowContextBar:    m.env.ShowContextBar,
 		Width:             m.env.Width,
 		ThinkingEffort:    thinkingEffort,
 		ReviewApprovals:   reviewApprovals,
