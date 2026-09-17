@@ -138,3 +138,23 @@ func TestListModelsEmptyEndpointFails(t *testing.T) {
 		t.Fatalf("expected no-models error, got %v", err)
 	}
 }
+
+func TestThinkingEffortProvider(t *testing.T) {
+	c := &client{}
+	var _ llm.ThinkingEffortProvider = c
+
+	efforts := c.ThinkingEfforts("test-model")
+	if len(efforts) != len(llm.StandardEfforts) {
+		t.Fatalf("ThinkingEfforts() = %d items, want %d", len(efforts), len(llm.StandardEfforts))
+	}
+	for i, e := range efforts {
+		if e != llm.StandardEfforts[i] {
+			t.Errorf("effort[%d] = %q, want %q", i, e, llm.StandardEfforts[i])
+		}
+	}
+
+	def := c.DefaultThinkingEffort("test-model")
+	if def != llm.EffortMedium {
+		t.Errorf("DefaultThinkingEffort() = %q, want %q", def, llm.EffortMedium)
+	}
+}

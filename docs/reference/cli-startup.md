@@ -15,6 +15,8 @@
 | `pcb -c --fork` | Fork the most recent session |
 | `pcb -r <id> --fork` | Fork a specific session |
 | `pcb --plugin-dir PATH` | Load plugins from a directory |
+| `pcb --persona NAME` | Activate a persona on startup |
+| `pcb --yolo` | Bypass permissions for this launch only (auto-accept all tool calls) |
 | `pcb version` | Print version string |
 | `pcb help` | Print help |
 
@@ -24,6 +26,26 @@
 - **Print mode (`-p`)**: no TUI; response is written to stdout line by line.
 - **Plan mode**: status bar shows `[PLAN MODE]`; write tools are blocked.
 - **Session resume (`-r`)**: a scrollable session picker is shown before the TUI starts.
+
+### `--yolo` vs `/yolo`
+
+Both enable the same orthogonal bypass-permissions flag (auto-accept every tool
+call), but they differ in two deliberate ways:
+
+| | `/yolo on` (in-TUI) | `--yolo` (launch flag) |
+|---|---|---|
+| Persists `bypassEnabled` to `~/.pcb/settings.json` | yes | **no** — per-launch only |
+| Effect on a locked-out settings file (`allowBypass: false`) | refused, notice shown | refused with a **stderr warning, launch continues** |
+
+`--yolo` is a per-launch override for automation (e.g. a supervisor emitting the
+argv), so a plain `pcb` launch afterwards is back to the approving default and a
+resume must re-request the flag. It never changes the operation mode — bypass
+stays orthogonal, exactly as `/yolo` treats it.
+
+The lockout still wins: with `allowBypass: false`, the flag is ignored and a
+one-line warning goes to stderr. A locked-out `--yolo` deliberately does *not*
+exit non-zero, because the caller owns the pane and a hard failure would leave
+it empty rather than merely un-bypassed.
 
 ## Automated Tests
 
@@ -41,6 +63,15 @@ TestSessionFork_IsIndependent     — --fork creates independent session with Pa
 TestSession_ContinueRestoresMessages — -c restores all messages in correct order
 TestPlanMode_BlocksWriteTools     — --plan flag: write tools are blocked
 TestPlanMode_AllowsReadTools      — --plan flag: read tools work normally
+```
+
+Unit coverage for `--yolo` (launch flag → bypass) lives in
+`internal/app/yolo_launch_test.go`; it asserts the enable path, the
+no-flag-leaves-persisted-state-alone path, the lockout warning, and that the flag
+never writes `settings.json`.
+
+```bash
+GOCACHE=/tmp/gocache go test ./internal/app/ -run Yolo
 ```
 
 ## Interactive Tests (tmux)

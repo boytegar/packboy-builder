@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"charm.land/lipgloss/v2"
+
 	"github.com/boytegar/packboy-builder/internal/setting"
 )
 
@@ -83,6 +85,29 @@ func TestRenderContextBar_NoNegativePercent(t *testing.T) {
 	}
 }
 
+// TestRenderContextBar_FrameFacesOutward pins the frame glyph direction and
+// weight. The arms are half blocks, not one-eighth blocks: the leading ▌ inks
+// its left half and the trailing ▐ its right half, so the arm reads as part of
+// the bar instead of leaving a 7/8-cell gap before the first fill cell. Swapping
+// the arms puts that gap on the left and the bar looks indented next to the
+// rows above it.
+func TestRenderContextBar_FrameFacesOutward(t *testing.T) {
+	got := stripANSI(RenderContextBar(71, 100))
+	runes := []rune(got)
+	if len(runes) == 0 {
+		t.Fatal("empty bar")
+	}
+	if runes[0] != '▌' {
+		t.Errorf("leading frame = %q (U+%04X), want ▌ (U+258C, ink on the left)", runes[0], runes[0])
+	}
+	// The frame body runs from the leading arm to the space before the percent.
+	body := strings.Fields(got)[0] // "▌███░░░▐"
+	frame := []rune(body)
+	if last := frame[len(frame)-1]; last != '▐' {
+		t.Errorf("trailing frame = %q (U+%04X), want ▐ (U+2590, ink on the right)", last, last)
+	}
+}
+
 func TestRenderContextLabel(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -155,7 +180,7 @@ func TestRenderCompressionsBadge(t *testing.T) {
 func TestFitStatusSegments_DropsInPriorityOrder(t *testing.T) {
 	// Priorities: 1=highest (drops last), 4=lowest (drops first).
 	segments := []statusSegment{
-		{text: "[bar] 71%", priority: 1},
+		{text: "▌bar▐ 71%", priority: 1},
 		{text: "ctx 142K/200K", priority: 2},
 		{text: "compacted ×2", priority: 3},
 		{text: "$0.04", priority: 4},
@@ -175,7 +200,7 @@ func TestFitStatusSegments_DropsInPriorityOrder(t *testing.T) {
 	// Narrow (~30 cols): lowest-priority segments drop first.
 	got = fitStatusSegments(segments, 30, 3)
 	joined := strings.Join(got, " · ")
-	if !strings.Contains(joined, "[bar] 71%") {
+	if !strings.Contains(joined, "▌bar▐ 71%") {
 		t.Errorf("priority-1 segment should survive at width 30; got %q", joined)
 	}
 	if strings.Contains(joined, "$0.04") {
@@ -225,10 +250,79 @@ func TestFitStatusSegments_AccountsForSeparatorWidth(t *testing.T) {
 	}
 }
 
+// TestRenderModeStatus_ContextRendersBelowEffort pins the relocated layout:
+// the model occupies the primary row, effort sits on its own row, and the bar
+// + ctx label render on the row directly beneath effort — never on the model
+// row. Regression guard for the ctx-under-effort move.
+func TestRenderModeStatus_ContextRendersBelowEffort(t *testing.T) {
+	out := stripANSI(RenderModeStatus(OperationModeParams{
+		ModelName:      "gpt-test-long-name",
+		InputTokens:    142_000,
+		InputLimit:     200_000,
+		ThinkingEffort: "high",
+		Width:          120,
+	}))
+	lines := strings.Split(out, "\n")
+	if len(lines) < 3 {
+		t.Fatalf("want model row + effort row + ctx row; got %d lines: %q", len(lines), out)
+	}
+	if !strings.Contains(lines[0], "gpt-test-long-name") {
+		t.Errorf("line 1 must carry the model name; got %q", lines[0])
+	}
+	if strings.Contains(lines[0], "ctx") {
+		t.Errorf("ctx must not sit on the model row; got %q", lines[0])
+	}
+	if !strings.Contains(lines[1], "effort: high") {
+		t.Errorf("line 2 must carry the effort badge; got %q", lines[1])
+	}
+	if !strings.Contains(lines[2], "ctx 142.0k/200.0k") {
+		t.Errorf("ctx label must render below effort; got %q", lines[2])
+	}
+	// The bar now leads the row: "▌███░░░░░░░▐ 71% · ctx 142.0k/200.0k".
+	barIdx := strings.Index(lines[2], "▐ 71%")
+	labelIdx := strings.Index(lines[2], "ctx 142.0k/200.0k")
+	if barIdx < 0 {
+		t.Fatalf("context bar must render on the ctx row; got %q", lines[2])
+	}
+	if labelIdx < barIdx {
+		t.Errorf("bar must sit left of the ctx label; got %q", lines[2])
+	}
+}
+
+// TestRenderModeStatus_RowsShareGutter pins the uniform left gutter: the mode
+// row, the effort row, and the ctx (usage bar) row all start at the same
+// column, so the block reads as one aligned stack rather than a ragged edge.
+func TestRenderModeStatus_RowsShareGutter(t *testing.T) {
+	out := stripANSI(RenderModeStatus(OperationModeParams{
+		ModelName:      "gpt-test-long-name",
+		InputTokens:    142_000,
+		InputLimit:     200_000,
+		ThinkingEffort: "high",
+		Width:          120,
+	}))
+	lines := strings.Split(out, "\n")
+	if len(lines) < 3 {
+		t.Fatalf("want model row + effort row + ctx row; got %d lines: %q", len(lines), out)
+	}
+	gutter := len(lines[1]) - len(strings.TrimLeft(lines[1], " "))
+	if gutter == 0 {
+		t.Fatalf("effort row must carry the gutter; got %q", lines[1])
+	}
+	if got := len(lines[0]) - len(strings.TrimLeft(lines[0], " ")); got != gutter {
+		t.Errorf("mode row gutter = %d, want %d (must match effort); got %q", got, gutter, lines[0])
+	}
+	if got := len(lines[2]) - len(strings.TrimLeft(lines[2], " ")); got != gutter {
+		t.Errorf("ctx row gutter = %d, want %d (must match effort); got %q", got, gutter, lines[2])
+	}
+	if !strings.HasPrefix(strings.TrimLeft(lines[2], " "), "▌") {
+		t.Errorf("ctx row must lead with the bar frame; got %q", lines[2])
+	}
+}
+
 func TestRenderStatusCluster_TokenUsageIsSticky(t *testing.T) {
-	// Token usage (ctx label + context bar) must be the last thing to disappear
-	// when the terminal narrows — the model name is allowed to drop instead.
-	// Regression guard for sticky token-usage on narrow widths.
+	// Context usage must survive at every narrow width — it owns its own row,
+	// so the model name can never push the ctx label off screen. The bar is the
+	// first thing to go, so it is not asserted at these widths.
 	cases := []struct {
 		name  string
 		width int
@@ -240,11 +334,10 @@ func TestRenderStatusCluster_TokenUsageIsSticky(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			out := stripANSI(RenderModeStatus(OperationModeParams{
-				ModelName:      "gpt-test-long-name",
-				InputTokens:    142_000,
-				InputLimit:     200_000,
-				ShowContextBar: true,
-				Width:          c.width,
+				ModelName:   "gpt-test-long-name",
+				InputTokens: 142_000,
+				InputLimit:  200_000,
+				Width:       c.width,
 			}))
 			// ctx label must survive at all narrow widths — it is the sticky token-usage signal
 			if !strings.Contains(out, "ctx") {
@@ -263,17 +356,75 @@ func TestRenderStatusCluster_TokenUsageIsSticky(t *testing.T) {
 // is not prematurely dropped while room remains.
 func TestRenderStatusCluster_ContextBarSurvivesAtMediumWidth(t *testing.T) {
 	out := stripANSI(RenderModeStatus(OperationModeParams{
-		ModelName:      "gpt-test-long-name",
-		InputTokens:    142_000,
-		InputLimit:     200_000,
-		ShowContextBar: true,
-		Width:          70,
+		ModelName:   "gpt-test-long-name",
+		InputTokens: 142_000,
+		InputLimit:  200_000,
+		Width:       70,
 	}))
 	if !strings.Contains(out, "ctx") {
 		t.Errorf("ctx label must survive at width 70; got %q", out)
 	}
-	if !strings.Contains(out, "[") {
+	if !strings.Contains(out, "▌") {
 		t.Errorf("context bar must survive at width 70; got %q", out)
+	}
+}
+
+// TestRenderContextLine_BarFlexesToWidth pins the match-parent contract: the
+// bar body grows with the terminal and never covers the numeric label or the
+// auto-compact hint. Regression guard for the fixed-10-cell bar.
+func TestRenderContextLine_BarFlexesToWidth(t *testing.T) {
+	barCells := func(width int) int {
+		out := stripANSI(RenderModeStatus(OperationModeParams{
+			ModelName:   "m",
+			InputTokens: 142_000,
+			InputLimit:  200_000,
+			Width:       width,
+		}))
+		for _, ln := range strings.Split(out, "\n") {
+			if !strings.Contains(ln, "ctx") {
+				continue
+			}
+			start := strings.Index(ln, "▌")
+			end := strings.Index(ln, "▐")
+			if start < 0 || end <= start {
+				return 0 // bar dropped at this width
+			}
+			return len([]rune(ln[start+1 : end]))
+		}
+		return -1
+	}
+
+	narrow, wide := barCells(60), barCells(120)
+	if narrow <= 0 || wide <= 0 {
+		t.Fatalf("bar must render at 60 and 120; got narrow=%d wide=%d", narrow, wide)
+	}
+	if wide <= narrow {
+		t.Errorf("bar must flex with width: 120 col bar = %d cells, want > 60 col bar = %d", wide, narrow)
+	}
+}
+
+// TestRenderContextLine_NeverCoversLabel asserts the bar reserves room for the
+// numeric ctx label and the hint at every width: the row fits the terminal and
+// the label is always present and intact.
+func TestRenderContextLine_NeverCoversLabel(t *testing.T) {
+	for width := 24; width <= 160; width++ {
+		out := stripANSI(RenderModeStatus(OperationModeParams{
+			ModelName:   "m",
+			InputTokens: 190_000, // near-critical, so the hint also renders
+			InputLimit:  200_000,
+			Width:       width,
+		}))
+		for _, ln := range strings.Split(out, "\n") {
+			if !strings.Contains(ln, "ctx") {
+				continue
+			}
+			if w := lipgloss.Width(ln); w > width {
+				t.Errorf("width %d: ctx row overruns terminal (%d cols): %q", width, w, ln)
+			}
+			if !strings.Contains(ln, "ctx 190.0k/200.0k") {
+				t.Errorf("width %d: ctx label must stay intact; got %q", width, ln)
+			}
+		}
 	}
 }
 

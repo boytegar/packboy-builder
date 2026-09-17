@@ -21,6 +21,41 @@ through `Caller`.
 Config lives at `<project>/.pcb/mcp.json` (Packboy Builder) or
 `<project>/.claude/mcp_servers.json` (Claude-compat).
 
+## Per-server tool filtering
+
+Every MCP tool schema is re-sent on every request, so a server that
+advertises hundreds of tools dominates the context budget — a
+143-tool server measured ~53k tokens per turn. `ServerConfig` carries a
+per-server filter to cut that at the source:
+
+```json
+{
+  "mcpServers": {
+    "gortex": {
+      "command": "gortex",
+      "args": ["mcp", "--tools", "nav"],
+      "tools": ["explore", "search_symbols", "find_usages"],
+      "disabledTools": ["graph_stats"]
+    }
+  }
+}
+```
+
+- `tools` — allowlist of **bare** tool names (without the
+  `mcp__<server>__` prefix). When non-empty, only those are published
+  and callable; everything else the server advertises is dropped before
+  the schema is built.
+- `disabledTools` — denylist, applied **after** `tools`: a name on both
+  lists is dropped. Matching is case-insensitive and trimmed.
+- An unconfigured server admits everything, so the filter is opt-in.
+
+`GetToolSchemas` applies the filter when building the schema list, and
+`CallTool` re-checks it — a tool hidden from the model is also refused
+at the call boundary, so a stale or forged name cannot bypass the
+configured surface. Per-server filtering is the coarse cut; the global
+`settings.disabledTools` (full `mcp__*` names) is the per-tool
+refinement.
+
 ## Contract
 
 The package has four natural roles. Two surface as small interfaces;
@@ -126,6 +161,7 @@ that callers narrow to.
 internal/mcp/config_test.go               — config parse/merge.
 internal/mcp/registry_connecting_test.go  — connect/disconnect cycles.
 internal/mcp/hooks_test.go                — lifecycle hook emission.
+internal/mcp/tool_filter_test.go          — per-server tools/disabledTools filter (schema + call boundary).
 ```
 
 ## See Also

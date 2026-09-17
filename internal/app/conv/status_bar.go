@@ -22,8 +22,24 @@ const (
 	pctWarn     = 80.0
 	pctCritical = autoCompactThreshold // critical tier == auto-compact trigger
 
-	// contextBarWidth is the cell count for the visual bar (PRD §7.1).
+	// contextBarWidth is the fallback cell count for the visual bar (PRD §7.1).
+	// It applies only when no terminal width is known; with a width the bar
+	// flexes to fill the row (see contextBarMinCells).
 	contextBarWidth = 10
+
+	// contextBarMinCells is the narrowest bar body worth drawing. Below this
+	// the bar is dropped whole rather than rendered as a one-cell sliver —
+	// the numeric label still renders, so the budget never goes unreadable.
+	contextBarMinCells = 4
+
+	// contextBarFrameCols is the fixed overhead of the bar's own frame: the
+	// two half-block glyphs (▌ ▐) bracketing the cells.
+	contextBarFrameCols = 2
+
+	// contextRowIndent is the gutter RenderModeStatus prepends to the context
+	// row so it lines up with the mode and effort rows above it — the whole
+	// status block then shares one left edge. The flex budget subtracts it.
+	contextRowIndent = 2
 )
 
 // contextTier classifies a context-window fill percentage into one of
@@ -74,18 +90,31 @@ func (t contextTier) style() lipgloss.Style {
 	}
 }
 
-// RenderContextBar renders the 10-cell bar with a percentage label:
+// RenderContextBar renders the bar with the default 10-cell body, used when
+// the caller has no terminal width to flex against:
 //
-//	"[██████░░░░] 71%"   normal case
-//	"[----------] --"    when limit is 0 (unknown)
+//	"▌██████░░░░▐ 71%"   normal case
+//	"▌----------▐ --"    when limit is 0 (unknown)
 //
-// The percentage is rounded to an integer at this layer (PRD §4.2); the
-// engine itself never rounds. `used` is clamped to [0, limit] before
-// computing pct so callers cannot accidentally render negatives or >100%.
+// The frame uses half-block glyphs (▌/▐) instead of brackets so the bar
+// body and the frame share the same cell height; bracket arms like [] are
+// taller than the bar fill, causing a visual mis-match. The arms face outward
+// — leading ▌ inks its left half, trailing ▐ its right half — so each arm
+// shares its cell with the bar rather than leaving a 7/8-cell gap before the
+// first fill cell.
 func RenderContextBar(used, limit int) string {
+	return renderContextBar(used, limit, contextBarWidth)
+}
+
+// renderContextBar draws the bar with `cells` fill columns. Extracted from the
+// public RenderContextBar so the status row can pass a flexed cell count.
+func renderContextBar(used, limit, cells int) string {
+	if cells < 1 {
+		cells = 1
+	}
 	if limit <= 0 {
 		dim := lipgloss.NewStyle().Foreground(kit.CurrentTheme.Muted)
-		return dim.Render("[" + strings.Repeat("-", contextBarWidth) + "] --")
+		return dim.Render("▌" + strings.Repeat("-", cells) + "▐ --")
 	}
 	if used < 0 {
 		used = 0
@@ -94,13 +123,13 @@ func RenderContextBar(used, limit int) string {
 	if pct > 100 {
 		pct = 100
 	}
-	filled := int((pct/100)*float64(contextBarWidth) + 0.5) // round to nearest cell
-	if filled > contextBarWidth {
-		filled = contextBarWidth
+	filled := int((pct/100)*float64(cells) + 0.5) // round to nearest cell
+	if filled > cells {
+		filled = cells
 	}
-	bar := strings.Repeat("█", filled) + strings.Repeat("░", contextBarWidth-filled)
+	bar := strings.Repeat("█", filled) + strings.Repeat("░", cells-filled)
 	style := classifyContextTier(pct).style()
-	return style.Render(fmt.Sprintf("[%s] %d%%", bar, int(pct+0.5)))
+	return style.Render(fmt.Sprintf("▌%s▐ %d%%", bar, int(pct+0.5)))
 }
 
 // contextLabel renders the muted "ctx used/limit" segment. An empty limitText
@@ -210,8 +239,7 @@ type OperationModeParams struct {
 	WriteModelName    string // default model for write-enabled subagents (swarm); shown when set and distinct from ModelName
 	StatusMessage     string
 	ConversationCost  llm.CostTotal
-	Compressions      int  // session compact count, drives the "compacted ×N" badge
-	ShowContextBar    bool // render the visual [██████░░░░] 71% bar (opt-in)
+	Compressions      int // session compact count, drives the "compacted ×N" badge
 	Width             int
 	ThinkingEffort    string
 	ReviewApprovals   int  // auto-review approvals this session, shown next to the mode
@@ -219,11 +247,14 @@ type OperationModeParams struct {
 	AutopilotThinking bool // the copilot is mid-decision — show "thinking…" on the mode indicator
 }
 
-// RenderModeStatus renders the combined mode status line.
+// RenderModeStatus renders the combined mode status block.
 //
-// The mode indicator (left) and the context cluster (right) share the primary
-// line. The bypass badge, when on, renders on its own line directly below so
-// it never squeezes the context count off the right side of the primary line.
+// Line 1 holds the mode indicator (left) and the model cluster (right): model
+// name, transient status message, compressions badge, cost. Line 2 holds the
+// effort badge, the bypass indicator when /yolo is on, and the persona tag.
+// Line 3 holds the context usage — the visual bar followed by the "ctx X/Y"
+// label — so a long model name or a wide cost can never squeeze the context
+// budget off the screen.
 func RenderModeStatus(params OperationModeParams) string {
 	var leftParts []string
 
@@ -233,10 +264,19 @@ func RenderModeStatus(params OperationModeParams) string {
 
 	left := strings.Join(leftParts, "  ")
 
-	right := renderStatusCluster(params)
+	// The right cluster gets whatever the left segment leaves behind, minus the
+	// inter-segment gap, so its own fit pass can drop optional pieces (cost,
+	// compressions, then the model name) instead of overrunning the terminal.
 	primary := left
-	if right != "" && params.Width > 0 {
-		gap := max(2, params.Width-lipgloss.Width(left)-lipgloss.Width(right)-1)
+	clusterParams := params
+	if params.Width > 0 {
+		clusterParams.Width = params.Width - lipgloss.Width(left) - 2
+	}
+	if right := renderStatusCluster(clusterParams); right != "" {
+		gap := 2
+		if params.Width > 0 {
+			gap = max(2, params.Width-lipgloss.Width(left)-lipgloss.Width(right)-1)
+		}
 		primary = left + strings.Repeat(" ", gap) + right
 	}
 
@@ -252,10 +292,127 @@ func RenderModeStatus(params OperationModeParams) string {
 			secondParts = append(secondParts, bypassStatus)
 		}
 	}
+	second := ""
 	if len(secondParts) > 0 {
-		return primary + "\n" + strings.Join(secondParts, " ") + RenderPersonaTag(params.Persona)
+		second = strings.Join(secondParts, " ") + RenderPersonaTag(params.Persona)
 	}
-	return primary
+
+	// Third line: context usage, below effort, sharing the same left gutter so
+	// the mode, effort, and usage rows all start on one column.
+	third := ""
+	if ctxLine := renderContextLine(params); ctxLine != "" {
+		third = strings.Repeat(" ", contextRowIndent) + ctxLine
+	}
+
+	lines := []string{primary}
+	// Blank placeholder lines are dropped so the block never grows a gap when
+	// an optional row is empty (e.g. effort "none" with no bypass).
+	for _, extra := range []string{second, third} {
+		if extra != "" {
+			lines = append(lines, extra)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// contextBarCellsFor estimates the bar body cells that fit on the context row.
+// The row carries the contextRowIndent gutter and every segment is joined by
+// ` · `. `label` and `hint` are reserved first — the bar takes what is left, so
+// it can never cover or crowd them out. The estimate assumes the widest percent
+// text (" 100%"); the caller trims any surplus after rendering, so the row is
+// exact.
+func contextBarCellsFor(width int, label, hint string) int {
+	if width <= 0 {
+		return contextBarWidth
+	}
+	const (
+		sepCols     = 3 // " · "
+		pctTextCols = 5 // widest trailing " 100%" inside the bar segment
+	)
+	reserved := lipgloss.Width(label) + pctTextCols + sepCols
+	if hint != "" {
+		reserved += lipgloss.Width(hint) + sepCols
+	}
+	return width - contextRowIndent - reserved - contextBarFrameCols
+}
+
+// renderContextLine composes the context-usage row: the visual bar (left) then
+// the numeric "ctx X/Y" label, followed by the auto-compact hint. The bar
+// flexes to fill the leftover row width (match-parent), but the numeric label
+// and its hint are reserved first — the bar can never cover them. Below
+// contextBarMinCells the bar is dropped whole and the label renders alone.
+func renderContextLine(p OperationModeParams) string {
+	muted := lipgloss.NewStyle().Foreground(kit.CurrentTheme.Muted)
+	sep := muted.Render(" · ")
+
+	label := RenderContextLabel(p.InputTokens, p.InputLimit)
+	hint := ""
+	if p.InputLimit > 0 {
+		hint = compactStatusHint(float64(p.InputTokens) / float64(p.InputLimit) * 100)
+	}
+
+	if p.Width <= 0 {
+		out := label
+		if bar := RenderContextBar(p.InputTokens, p.InputLimit); bar != "" {
+			out = bar + sep + label
+		}
+		if hint != "" {
+			out += sep + muted.Render(hint)
+		}
+		return out
+	}
+
+	// The row is rendered with a contextRowIndent gutter by RenderModeStatus, so
+	// the fit budget is the width minus that gutter.
+	budget := p.Width - contextRowIndent
+
+	cells := contextBarCellsFor(p.Width, label, hint)
+	bar := ""
+	if cells >= contextBarMinCells {
+		bar = renderContextBar(p.InputTokens, p.InputLimit, cells)
+	}
+
+	// The cell estimate assumes the widest percent text. Trim the surplus so the
+	// row lands exactly on the budget instead of leaving a ragged gap. Bounded
+	// by the estimate's slack — one or two cells in practice.
+	rowWidth := func() int {
+		w := lipgloss.Width(label)
+		if bar != "" {
+			w += lipgloss.Width(bar) + lipgloss.Width(sep)
+		}
+		if hint != "" {
+			w += lipgloss.Width(hint) + lipgloss.Width(sep)
+		}
+		return w
+	}
+	for bar != "" && rowWidth() > budget && cells > contextBarMinCells {
+		cells--
+		bar = renderContextBar(p.InputTokens, p.InputLimit, cells)
+	}
+	if bar != "" && rowWidth() > budget {
+		// Still over budget: the row cannot hold a minimum-width bar next to the
+		// label. Drop the bar rather than truncate — the numbers are the point.
+		bar = ""
+	}
+
+	// Segments are listed in display order (bar · label · hint); the priority
+	// numbers decide drops only, so survivors keep their natural left-to-right
+	// reading order. The numeric label is the whole point of this row, so it is
+	// the stickiest piece and outlives the bar and the hint.
+	const (
+		prioContextLabel = 1 // sticky — the numbers survive any width
+		prioContextBar   = 2
+		prioContextHint  = 3
+	)
+	var segments []statusSegment
+	if bar != "" {
+		segments = append(segments, statusSegment{text: bar, priority: prioContextBar})
+	}
+	segments = append(segments, statusSegment{text: label, priority: prioContextLabel})
+	if hint != "" {
+		segments = append(segments, statusSegment{text: muted.Render(hint), priority: prioContextHint})
+	}
+	return strings.Join(fitStatusSegments(segments, budget, lipgloss.Width(sep)), sep)
 }
 
 // RenderBypassIndicator renders the orthogonal /yolo bypass badge on its own
@@ -276,11 +433,12 @@ func RenderPersonaTag(name string) string {
 }
 
 // renderStatusCluster composes the status line's right-hand cluster, in
-// display order: model name, optional transient status message, the numeric
-// "ctx X/Y" label, the optional visual context bar, the optional compressions
-// badge, and the optional cost. Each piece is a statusSegment with a drop
-// priority; fitStatusSegments drops the least important first when the
-// terminal is too narrow to hold them all.
+// display order: model name, optional transient status message, the optional
+// compressions badge, and the optional cost. Context usage is NOT part of this
+// cluster — it renders on its own row below effort (renderContextLine), where
+// it is never fighting the model name for width. Each piece is a statusSegment
+// with a drop priority; fitStatusSegments drops the least important first when
+// the terminal is too narrow to hold them all.
 func renderStatusCluster(p OperationModeParams) string {
 	if p.ModelName == "" {
 		return ""
@@ -289,16 +447,14 @@ func renderStatusCluster(p OperationModeParams) string {
 	sep := muted.Render(" · ")
 
 	// Priority is the drop order: 1 = stickiest (drops last), larger drops first.
-	// Token usage (ctx label + context bar) is sticky so the user keeps their context
-	// budget visible even when the terminal narrows; the model name drops first.
+	// On this row the model name is the load-bearing segment, so it outranks the
+	// optional badges; context usage already has its own row and never competes.
 	const (
-		prioContextBar    = 1 // sticky: the [bar] 71% visual
-		prioContextLabel  = 1 // sticky: the ctx X/Y label
-		prioCompressions  = 2
+		prioModelName     = 1 // sticky: this row exists to name the model
+		prioWriteModel    = 2
 		prioStatusMessage = 3
-		prioCost          = 4
-		prioWriteModel    = 5
-		prioModelName     = 6 // drops first when width is tight
+		prioCompressions  = 4
+		prioCost          = 5
 	)
 
 	segments := []statusSegment{
@@ -312,25 +468,6 @@ func renderStatusCluster(p OperationModeParams) string {
 	}
 	if p.StatusMessage != "" {
 		segments = append(segments, statusSegment{text: muted.Render(p.StatusMessage), priority: prioStatusMessage})
-	}
-
-	// The numeric label always renders — it falls back to "ctx X/--" when the
-	// limit is unknown, so the slot stays visible instead of silently hiding.
-	segments = append(segments, statusSegment{
-		text:     RenderContextLabel(p.InputTokens, p.InputLimit),
-		priority: prioContextLabel,
-	})
-
-	// The visual bar is opt-in (off by default). When shown it also carries
-	// the auto-compact hint as a near-full warning.
-	if p.ShowContextBar {
-		bar := RenderContextBar(p.InputTokens, p.InputLimit)
-		if p.InputLimit > 0 {
-			if hint := compactStatusHint(float64(p.InputTokens) / float64(p.InputLimit) * 100); hint != "" {
-				bar += sep + muted.Render(hint)
-			}
-		}
-		segments = append(segments, statusSegment{text: bar, priority: prioContextBar})
 	}
 
 	if badge := RenderCompressionsBadge(p.Compressions); badge != "" {

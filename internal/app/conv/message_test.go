@@ -266,14 +266,13 @@ func TestRenderModeStatusShowsTokenUsageWithModel(t *testing.T) {
 		InputTokens:      142000,
 		InputLimit:       200000,
 		ConversationCost: llm.NewCostTotal(llm.Money{Amount: 0.04, Currency: llm.CurrencyUSD}),
-		ShowContextBar:   true,
 		Width:            120,
 	})
 	visible := stripANSI(rendered)
 	if !strings.Contains(visible, "claude-sonnet-4-6") {
 		t.Fatalf("RenderModeStatus() = %q, want model name", visible)
 	}
-	if !strings.Contains(visible, "[") || !strings.Contains(visible, "] 71%") {
+	if !strings.Contains(visible, "▌") || !strings.Contains(visible, "▐ 71%") {
 		t.Fatalf("RenderModeStatus() = %q, want bar with percent", visible)
 	}
 	// The numeric label rides alongside the bar.
@@ -286,10 +285,10 @@ func TestRenderModeStatusShowsTokenUsageWithModel(t *testing.T) {
 	}
 }
 
-// TestRenderModeStatusHidesBarByDefault confirms the visual bar is opt-in:
-// with ShowContextBar unset the [██░░] bar and its percent are gone, but the
-// numeric "ctx X/Y" label still shows.
-func TestRenderModeStatusHidesBarByDefault(t *testing.T) {
+// TestRenderModeStatusAlwaysShowsBar confirms the visual bar is no longer
+// opt-in: the bar frames the ctx row and its percent replaces the old bracketed
+// style, with no setting required.
+func TestRenderModeStatusAlwaysShowsBar(t *testing.T) {
 	rendered := RenderModeStatus(OperationModeParams{
 		ModelName:   "claude-sonnet-4-6",
 		InputTokens: 142000,
@@ -298,27 +297,29 @@ func TestRenderModeStatusHidesBarByDefault(t *testing.T) {
 	})
 	visible := stripANSI(rendered)
 	if !strings.Contains(visible, "ctx 142.0k/200.0k") {
-		t.Fatalf("numeric ctx label should still show when bar is off; got %q", visible)
+		t.Fatalf("numeric ctx label should always show; got %q", visible)
 	}
-	if strings.Contains(visible, "█") || strings.Contains(visible, "71%") {
-		t.Fatalf("visual bar should be hidden by default; got %q", visible)
+	if !strings.Contains(visible, "▌") || !strings.Contains(visible, "▐ 71%") {
+		t.Fatalf("visual bar should always render; got %q", visible)
+	}
+	if barIdx, labelIdx := strings.Index(visible, "▐ 71%"), strings.Index(visible, "ctx 142.0k/200.0k"); labelIdx < barIdx {
+		t.Fatalf("bar must lead the ctx label; got %q", visible)
 	}
 }
 
-func TestRenderModeStatusShowsBarWhenEnabled(t *testing.T) {
+func TestRenderModeStatusShowsCompactHintNearLimit(t *testing.T) {
 	rendered := RenderModeStatus(OperationModeParams{
-		ModelName:      "claude-sonnet-4-6",
-		InputTokens:    190000,
-		InputLimit:     200000,
-		ShowContextBar: true,
-		Width:          120,
+		ModelName:   "claude-sonnet-4-6",
+		InputTokens: 190000,
+		InputLimit:  200000,
+		Width:       120,
 	})
 	visible := stripANSI(rendered)
 	if !strings.Contains(visible, "claude-sonnet-4-6") {
 		t.Fatalf("want model name in %q", visible)
 	}
 	// Bar should appear exactly once: fail if EITHER count is wrong.
-	if strings.Count(visible, "] ") != 1 || strings.Count(visible, "%") != 1 {
+	if strings.Count(visible, "▐ ") != 1 || strings.Count(visible, "%") != 1 {
 		t.Fatalf("want unified context display (single bar + percent) in %q", visible)
 	}
 	if !strings.Contains(visible, "compact at") && !strings.Contains(visible, "auto-compact") {
@@ -359,15 +360,16 @@ func TestRenderModeStatusShowsPlaceholderWhenLimitUnknown(t *testing.T) {
 	// a placeholder so the gap stays visible and actionable, instead of
 	// silently hiding the entire context segment.
 	rendered := RenderModeStatus(OperationModeParams{
-		ModelName:      "some-model",
-		InputTokens:    5000,
-		InputLimit:     0,
-		ShowContextBar: true,
-		Width:          120,
+		ModelName:   "some-model",
+		InputTokens: 5000,
+		InputLimit:  0,
+		Width:       120,
 	})
 	visible := stripANSI(rendered)
-	if !strings.Contains(visible, "[----------]") {
-		t.Errorf("want placeholder bar [----------] when limit unknown; got %q", visible)
+	// The bar flexes to the row, so assert the placeholder frame + dash run
+	// rather than a fixed 10-cell body.
+	if !strings.Contains(visible, "▌-") || !strings.Contains(visible, "-▐") {
+		t.Errorf("want placeholder bar frame with dashes when limit unknown; got %q", visible)
 	}
 	if !strings.Contains(visible, "--") {
 		t.Errorf("want '--' percent label when limit unknown; got %q", visible)

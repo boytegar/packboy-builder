@@ -259,12 +259,19 @@ func (r *Registry) isDisabledInternal(name string) bool {
 //
 // Returns plain body text without the outer XML tag; the system catalog
 // wraps it in <agents>…</agents>.
+// GetAgentsSection renders the compact available-agents directory: one line
+// per agent, name followed by its description. It is embedded in the Agent
+// tool's schema description, which is re-sent on every request, so the format
+// is deliberately minimal — the earlier per-agent "Use when:" and "Tools:"
+// continuation lines cost 6679 B for 49 agents. Per-agent tool restrictions
+// are not model-facing: the executor enforces them (see executor.go) and the
+// caller does not need them to pick an agent.
 func (r *Registry) GetAgentsSection() string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
 	type entry struct {
-		name, desc, whenToUse, tools string
+		name, desc string
 	}
 
 	var entries []entry
@@ -272,15 +279,9 @@ func (r *Registry) GetAgentsSection() string {
 		if r.isDisabledInternal(name) {
 			continue
 		}
-		toolsDesc := "*"
-		if config.AllowTools != nil {
-			toolsDesc = strings.Join(config.AllowTools.DisplayNames(), ", ")
-		}
 		entries = append(entries, entry{
-			name:      config.Name,
-			desc:      config.Description,
-			whenToUse: config.WhenToUse,
-			tools:     toolsDesc,
+			name: config.Name,
+			desc: config.Description,
 		})
 	}
 
@@ -293,15 +294,11 @@ func (r *Registry) GetAgentsSection() string {
 	})
 
 	var sb strings.Builder
-	sb.WriteString("Available agents for the Agent tool:\n\n")
-	for i, e := range entries {
-		sb.WriteString("- " + e.name + ": " + e.desc)
-		if e.whenToUse != "" {
-			sb.WriteString("\n  Use when: " + e.whenToUse)
-		}
-		sb.WriteString("\n  Tools: " + e.tools)
-		if i < len(entries)-1 {
-			sb.WriteString("\n")
+	sb.WriteString("Available agents for the Agent tool:\n")
+	for _, e := range entries {
+		sb.WriteString("\n- " + e.name)
+		if e.desc != "" {
+			sb.WriteString(": " + e.desc)
 		}
 	}
 	return sb.String()

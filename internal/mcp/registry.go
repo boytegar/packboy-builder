@@ -668,7 +668,12 @@ var emptySchema = map[string]any{
 	"properties": map[string]any{},
 }
 
-// GetToolSchemas returns core.ToolSchema schemas for all connected MCP servers
+// GetToolSchemas returns core.ToolSchema schemas for all connected MCP servers.
+//
+// Each server's ServerConfig.Tools / DisabledTools filter applies before the
+// schema is built, so a filtered tool never reaches the request. That matters
+// because every schema is re-sent on every turn: a server advertising 143
+// tools costs ~53k tokens even when the caller uses three of them.
 func (r *Registry) GetToolSchemas() []core.ToolSchema {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -679,7 +684,11 @@ func (r *Registry) GetToolSchemas() []core.ToolSchema {
 			continue
 		}
 
+		cfg := r.configs[serverName]
 		for _, mcpTool := range client.GetCachedTools() {
+			if !cfg.AllowsTool(mcpTool.Name) {
+				continue
+			}
 			tools = append(tools, core.ToolSchema{
 				Name:        fmt.Sprintf("mcp__%s__%s", serverName, mcpTool.Name),
 				Description: mcpTool.Description,
@@ -714,6 +723,16 @@ func (r *Registry) CallTool(ctx context.Context, fullName string, arguments map[
 	client, ok := r.GetClient(serverName)
 	if !ok {
 		return nil, fmt.Errorf("MCP server not connected: %s", serverName)
+	}
+
+	// A tool the server's filter hides must not be callable either: the schema
+	// is absent from the request, so a name that still arrives is stale or
+	// forged, and forwarding it would bypass the configured surface.
+	r.mu.RLock()
+	cfg := r.configs[serverName]
+	r.mu.RUnlock()
+	if !cfg.AllowsTool(toolName) {
+		return nil, fmt.Errorf("MCP tool %q is not enabled for server %q", toolName, serverName)
 	}
 
 	return client.CallTool(ctx, toolName, arguments)

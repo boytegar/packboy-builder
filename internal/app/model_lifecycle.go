@@ -7,6 +7,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"os"
 	"sync"
 	"sync/atomic"
 
@@ -92,7 +93,6 @@ func applyStartupSettings(environment *env, settings *setting.Data, cwd string, 
 	}
 	environment.ApplyDefaultPermissionMode(settings.StartupMode(), cwd, allowBypass)
 	hookEngine.SetPermissionMode(environment.OperationModeName())
-	environment.ShowContextBar = settings.ShowContextBar()
 	// Restore the persisted /yolo bypass flag so it survives restarts
 	// independent of the operation mode. Restored after the mode posture so
 	// the bypass layer sits on top of the mode's own allowances.
@@ -133,6 +133,19 @@ func (m *model) applyRunOptions(opts setting.RunOptions) error {
 	if opts.Resume {
 		if err := m.applyResumeOption(opts.ResumeID); err != nil {
 			return err
+		}
+	}
+
+	// --yolo is applied last so it is the final word on bypass for this launch:
+	// session restore only round-trips the operation mode (bypass never
+	// round-trips), but ordering it here keeps the flag authoritative regardless
+	// of what the restored session or the persisted settings set.
+	if opts.Yolo {
+		if notice := m.applyLaunchYolo(); notice != "" {
+			// stderr, not a conversation notice: the splash suppresses itself once
+			// the conversation has any message (see run.go), so an in-TUI notice
+			// here would silently eat the welcome banner.
+			fmt.Fprintln(os.Stderr, notice)
 		}
 	}
 

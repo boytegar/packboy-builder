@@ -124,49 +124,6 @@ func TestAppearancePanelEnterSaveFailureSurfacesError(t *testing.T) {
 	}
 }
 
-// TestAppearancePanelContextBarSavesAndEmits confirms selecting the "On"
-// context-bar row persists contextBar=true to the user settings file,
-// advances the bar baseline, and emits a ContextBarSavedMsg.
-func TestAppearancePanelContextBarSavesAndEmits(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-
-	p := newAppearancePanel(nil)
-	p.Enter() // cursor parks on the current theme (index 2, "auto")
-	if p.barBaseline {
-		t.Fatalf("context bar should default off")
-	}
-
-	// Walk down to the "On" context-bar row (index 3) and select it.
-	p.HandleKey(tea.KeyPressMsg{Code: tea.KeyDown}) // auto → On
-	cmd, done := p.HandleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if !done {
-		t.Fatalf("enter should dismiss the popup (done=true)")
-	}
-	if !p.barBaseline {
-		t.Fatalf("barBaseline should be true after enabling")
-	}
-	msg, ok := cmd().(ContextBarSavedMsg)
-	if !ok || !msg.On {
-		t.Fatalf("expected ContextBarSavedMsg{On:true}, got %#v", cmd())
-	}
-
-	raw, err := os.ReadFile(filepath.Join(home, ".pcb", "settings.json"))
-	if err != nil {
-		t.Fatalf("settings file not written: %v", err)
-	}
-	var data struct {
-		ContextBar *bool `json:"contextBar"`
-	}
-	if err := json.Unmarshal(raw, &data); err != nil {
-		t.Fatalf("settings file not valid JSON: %v\n%s", err, raw)
-	}
-	if data.ContextBar == nil || !*data.ContextBar {
-		t.Fatalf("persisted contextBar = %v, want true\n%s", data.ContextBar, raw)
-	}
-}
-
 // /config and /evolve each host a single panel today, so the shell's tab
 // switching is dormant; it reactivates untested-code-free when a second
 // panel is registered (see PanelPopup.HandleKeypress's tab handling).
