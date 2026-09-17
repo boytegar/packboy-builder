@@ -3,6 +3,21 @@
 All notable changes to Packboy Builder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [v1.23.11] - 2026-09-17
+
+### Added
+- `--yolo` flag to bypass permissions for a single launch; it is never persisted, so the next launch returns to the approving default, and a locked-out settings file (`allowBypass: false`) still wins with a warning on stderr
+- Per-server MCP tool filters — `tools` (allowlist) and `disabledTools` (denylist) in the server config, applied case-insensitively to both the published schema and `CallTool`, so a filtered tool is neither sent to the model nor callable
+
+### Changed
+- Status block is now three rows: mode + model cluster, then effort/bypass/persona, then context usage. The context bar flexes to the terminal width and its numeric label is reserved first, so a long model name or wide cost can no longer squeeze the context budget off screen
+- Context usage bar is always rendered (below `contextBarMinCells` it is dropped whole and the numeric label stands alone); the opt-in `contextBar` setting and its `/config` Appearance row are gone
+- Agent tool section is now one line per agent (name + description); the per-agent `Use when:` and `Tools:` continuation lines were dropped, saving 6679 B for 49 agents on a schema re-sent every turn
+- Custom LLM providers declare thinking-effort support and default to `medium`
+
+### Fixed
+- Context bar frame uses half-block glyphs (`▌`/`▐`) instead of brackets so the frame and fill share one cell height, and the context row is indented to share a left edge with the mode and effort rows
+
 ## [v1.23.10] - 2026-09-12
 
 ### Changed
