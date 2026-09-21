@@ -3,6 +3,11 @@
 All notable changes to Packboy Builder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- `--send` flag to submit a message as soon as the interactive TUI is up, without an Enter. `pcb --send "msg"` is the flag form of the positional `pcb "msg"`; it stays unambiguous next to `-r <id>` (where the first positional is read as a session ID) and supports `--send -` to submit piped stdin into the TUI — a path a bare `echo "msg" | pcb` cannot reach, since piped stdin without a flag selects print mode. `--send` is rejected alongside `-p`/`--print` (no TUI to submit into) or a positional message (which already submits on launch), so it can never queue two turns or an empty one.
+
 ## [v1.23.11] - 2026-09-17
 
 ### Added

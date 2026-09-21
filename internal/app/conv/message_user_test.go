@@ -29,6 +29,19 @@ func TestRenderUserMessageWrapsLongTextToWidth(t *testing.T) {
 	}
 }
 
+func TestRenderSystemMessageWrapsLongErrorToWidth(t *testing.T) {
+	content := "Agent error: infer failed because the provider response exceeded the available layout width"
+	rendered := stripANSI(RenderSystemMessage(content, 32))
+	for i, line := range strings.Split(strings.TrimSuffix(rendered, "\n"), "\n") {
+		if width := lipgloss.Width(line); width > 32 {
+			t.Fatalf("line %d width %d exceeds width 32: %q", i, width, line)
+		}
+	}
+	if !strings.Contains(rendered, "Agent error:") || !strings.Contains(rendered, "layout") || !strings.Contains(rendered, "width") {
+		t.Fatalf("wrapped error lost content: %q", rendered)
+	}
+}
+
 func TestRenderUserMessagePreservesInlineImagePosition(t *testing.T) {
 	rendered := RenderUserMessage(
 		"这个图片说了什么 请说一下",

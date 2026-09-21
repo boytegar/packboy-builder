@@ -94,7 +94,9 @@ func TestStopAgentSessionPreservesLiveChainForRestart(t *testing.T) {
 		}
 	}
 
-	sess.Send("background result", nil)
+	if !sess.Send("background result", nil) {
+		t.Fatal("Send() reported the message was not delivered")
+	}
 	select {
 	case request := <-provider.requests:
 		if len(request) != 3 {

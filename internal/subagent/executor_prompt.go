@@ -174,6 +174,13 @@ func (e *Executor) displayNameFor(config *AgentConfig, req tool.AgentExecRequest
 }
 
 func (e *Executor) requestPermissionMode(config *AgentConfig, req tool.AgentExecRequest) PermissionMode {
+	parentMode := e.currentParentPermissionMode()
+	// Normal/read-only parent sessions impose a hard read-only ceiling on every
+	// subagent request, including named configs and explicit edit requests.
+	if parentMode == PermissionDefault || parentMode == PermissionExplore {
+		return PermissionExplore
+	}
+
 	// Explicit explore is a read-only ceiling; edit preserves the accept-edits
 	// policy. An unnamed definition snapshots the parent session, while a named
 	// definition retains its configured policy.
@@ -181,6 +188,10 @@ func (e *Executor) requestPermissionMode(config *AgentConfig, req tool.AgentExec
 	case "explore":
 		return PermissionExplore
 	case "edit":
+		parentMode := e.currentParentPermissionMode()
+		if parentMode == PermissionDefault || parentMode == PermissionExplore {
+			return PermissionExplore
+		}
 		return PermissionAcceptEdits
 	case "", "default":
 		if strings.TrimSpace(req.Agent) == "" || config.displayOnly {
@@ -191,6 +202,12 @@ func (e *Executor) requestPermissionMode(config *AgentConfig, req tool.AgentExec
 		// upgrade. AllowWrite only upgrades the default/empty case.
 		if normalized := NormalizePermissionMode(string(config.PermissionMode)); normalized != "" && normalized != PermissionDefault {
 			return normalized
+		}
+		// In normal/default parent mode, default-mode subagents stay in read/explore-only
+		// unless this is an explicit edit/explore request or the caller passes mode=write.
+		parentMode := e.currentParentPermissionMode()
+		if parentMode == PermissionDefault {
+			return PermissionExplore
 		}
 		// AllowWrite (frontmatter allow_write or runtime /agent toggle) upgrades
 		// an otherwise-default agent to accept-edits so write tools run without

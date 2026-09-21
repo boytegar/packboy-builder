@@ -544,16 +544,29 @@ func (m *model) dropImagesTextOnlyModelRejects(msgs []core.Message) []core.Messa
 	return stripped
 }
 
+// agentSendDroppedMsg reports that Session.Send found no live agent and the
+// message was not delivered. It carries the UI-facing content (reminders
+// stripped) so the turn can be returned to the textarea for a retry.
+type agentSendDroppedMsg struct {
+	content string
+	images  []core.Image
+}
+
 func (m *model) sendToAgent(content string, images []core.Image) tea.Cmd {
 	if !m.services.Agent.Active() {
 		log.QueueLog("sendToAgent: agent NOT active, returning nil (reminders NOT drained)")
 		return nil
 	}
 	svc := m.services.Agent
-	content = m.attachPendingReminders(content)
-	log.QueueLog("sendToAgent: content len=%d has_reminders=%v", len(content), strings.Contains(content, "system-reminder"))
+	full := m.attachPendingReminders(content)
+	log.QueueLog("sendToAgent: content len=%d has_reminders=%v", len(full), strings.Contains(full, "system-reminder"))
 	return func() tea.Msg {
-		svc.Send(content, images)
+		if !svc.Send(full, images) {
+			// The agent was stopped between ensureAgentSession and this goroutine
+			// (a Stop raced the send). Rather than drop the turn silently, report
+			// it so the handler can hand the message back to the user.
+			return agentSendDroppedMsg{content: content, images: images}
+		}
 		return nil
 	}
 }
@@ -754,6 +767,9 @@ func (m *model) ReconfigureAgentTool() {
 			return snap.SubagentModels[name], snap.SubagentDefaultModel, snap.SubagentDefaultModelForWrite
 		}
 		return "", "", ""
+	})
+	executor.SetParentPermissionMode(func() subagent.PermissionMode {
+		return subagent.PermissionModeFromOperationMode(m.env.OperationMode)
 	})
 	if m.services.Session.GetStore() != nil && m.services.Session.ID() != "" {
 		executor.SetSessionStore(m.services.Session.GetStore(), m.services.Session.ID())

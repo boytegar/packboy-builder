@@ -55,7 +55,7 @@ func TestPrepareRunConfigRespectsOverrides(t *testing.T) {
 		t.Fatalf("prepareRunConfig() error: %v", err)
 	}
 
-	if rc.displayName != "Editor" {
+	if rc.displayName != "Explorer" {
 		t.Fatalf("expected mode-based display name, got %q", rc.displayName)
 	}
 	if rc.modelID != "override-model" {
@@ -64,11 +64,50 @@ func TestPrepareRunConfigRespectsOverrides(t *testing.T) {
 	if rc.maxSteps != 700 {
 		t.Fatalf("expected max steps override, got %d", rc.maxSteps)
 	}
-	if rc.permMode != PermissionAcceptEdits {
-		t.Fatalf("expected permission mode override, got %q", rc.permMode)
+	if rc.permMode != PermissionExplore {
+		t.Fatalf("expected normal-mode explore permission, got %q", rc.permMode)
 	}
-	if rc.brief.Mode != string(PermissionAcceptEdits) {
-		t.Fatalf("expected accept-edits mode in brief, got %q", rc.brief.Mode)
+	if rc.brief.Mode != string(PermissionExplore) {
+		t.Fatalf("expected explore mode in brief, got %q", rc.brief.Mode)
+	}
+}
+
+func TestPrepareRunConfigDefaultWriteToggleDoesNotElevateDefaultMode(t *testing.T) {
+	executor := &Executor{parentModelID: "parent-model"}
+	executor.registry = Default()
+	executor.registry.SetWriteEnabled("worker", true, true)
+
+	rc, err := executor.prepareRunConfig(context.Background(), tool.AgentExecRequest{
+		Agent: "worker",
+		Mode:  "",
+	})
+	if err != nil {
+		t.Fatalf("prepareRunConfig() error: %v", err)
+	}
+
+	if rc.permMode == PermissionAcceptEdits {
+		t.Fatalf("default-mode subagent with write toggle must stay read/explore-only, got %q", rc.permMode)
+	}
+}
+
+func TestPrepareRunConfigHonorsParentExploreOnly(t *testing.T) {
+	executor := &Executor{
+		parentModelID:              "parent-model",
+		parentPermissionModeGetter: func() PermissionMode { return PermissionExplore },
+	}
+	executor.registry = Default()
+	executor.registry.SetWriteEnabled("worker", true, true)
+
+	rc, err := executor.prepareRunConfig(context.Background(), tool.AgentExecRequest{
+		Agent: "worker",
+		Mode:  "",
+	})
+	if err != nil {
+		t.Fatalf("prepareRunConfig() error: %v", err)
+	}
+
+	if rc.permMode != PermissionExplore {
+		t.Fatalf("expected parent explore mode to win, got %q", rc.permMode)
 	}
 }
 
@@ -1013,28 +1052,28 @@ func TestRequestPermissionModeAllowWriteUpgrade(t *testing.T) {
 	executor := &Executor{}
 	executor.SetParentPermissionMode(func() PermissionMode { return PermissionDefault })
 
-	// AllowWrite via frontmatter upgrades a default-mode agent to accept-edits.
+	// AllowWrite cannot elevate a subagent while the parent is in normal mode.
 	allowWrite := &AgentConfig{Name: "builder", PermissionMode: PermissionDefault, AllowWrite: true}
-	if got := executor.requestPermissionMode(allowWrite, tool.AgentExecRequest{Agent: "builder"}); got != PermissionAcceptEdits {
-		t.Fatalf("allow_write default mode = %q, want acceptEdits", got)
+	if got := executor.requestPermissionMode(allowWrite, tool.AgentExecRequest{Agent: "builder"}); got != PermissionExplore {
+		t.Fatalf("allow_write default mode = %q, want explore", got)
 	}
 	// Explicit explore mode wins over AllowWrite (read-only ceiling).
 	if got := executor.requestPermissionMode(allowWrite, tool.AgentExecRequest{Agent: "builder", Mode: "explore"}); got != PermissionExplore {
 		t.Fatalf("allow_write + explore override = %q, want explore", got)
 	}
-	// Explicit edit mode wins over AllowWrite (already acceptEdits).
-	if got := executor.requestPermissionMode(allowWrite, tool.AgentExecRequest{Agent: "builder", Mode: "edit"}); got != PermissionAcceptEdits {
-		t.Fatalf("allow_write + edit override = %q, want acceptEdits", got)
+	// Explicit edit mode cannot bypass the normal-mode read-only ceiling.
+	if got := executor.requestPermissionMode(allowWrite, tool.AgentExecRequest{Agent: "builder", Mode: "edit"}); got != PermissionExplore {
+		t.Fatalf("allow_write + edit override = %q, want explore", got)
 	}
 	// Explicit frontmatter mode wins over AllowWrite (author's declared policy).
 	explicitMode := &AgentConfig{Name: "scout", PermissionMode: PermissionExplore, AllowWrite: true}
 	if got := executor.requestPermissionMode(explicitMode, tool.AgentExecRequest{Agent: "scout"}); got != PermissionExplore {
 		t.Fatalf("explicit explore + allow_write = %q, want explore", got)
 	}
-	// Without AllowWrite, default mode stays default.
+	// Without AllowWrite, normal mode remains read/explore-only.
 	plain := &AgentConfig{Name: "reader", PermissionMode: PermissionDefault}
-	if got := executor.requestPermissionMode(plain, tool.AgentExecRequest{Agent: "reader"}); got != PermissionDefault {
-		t.Fatalf("plain default mode = %q, want default", got)
+	if got := executor.requestPermissionMode(plain, tool.AgentExecRequest{Agent: "reader"}); got != PermissionExplore {
+		t.Fatalf("plain default mode = %q, want explore", got)
 	}
 }
 
@@ -1056,13 +1095,13 @@ func TestRequestPermissionModeStoreWriteToggle(t *testing.T) {
 	executor := NewExecutor(nil, tmpCwd, "model", nil)
 	executor.SetParentPermissionMode(func() PermissionMode { return PermissionDefault })
 
-	// Before toggle: default mode.
+	// Before toggle: normal mode is read/explore-only.
 	cfg, ok := executor.resolveAgentConfig("writer")
 	if !ok {
 		t.Fatal("missing writer agent")
 	}
-	if got := executor.requestPermissionMode(cfg, tool.AgentExecRequest{Agent: "writer"}); got != PermissionDefault {
-		t.Fatalf("pre-toggle mode = %q, want default", got)
+	if got := executor.requestPermissionMode(cfg, tool.AgentExecRequest{Agent: "writer"}); got != PermissionExplore {
+		t.Fatalf("pre-toggle mode = %q, want explore", got)
 	}
 
 	// Toggle write on at project level.
@@ -1070,8 +1109,8 @@ func TestRequestPermissionModeStoreWriteToggle(t *testing.T) {
 		t.Fatalf("SetWriteEnabled: %v", err)
 	}
 	cfg2, _ := executor.resolveAgentConfig("writer")
-	if got := executor.requestPermissionMode(cfg2, tool.AgentExecRequest{Agent: "writer"}); got != PermissionAcceptEdits {
-		t.Fatalf("post-toggle mode = %q, want acceptEdits", got)
+	if got := executor.requestPermissionMode(cfg2, tool.AgentExecRequest{Agent: "writer"}); got != PermissionExplore {
+		t.Fatalf("post-toggle mode = %q, want explore", got)
 	}
 
 	// Explicit explore still wins over store toggle.
@@ -1097,8 +1136,8 @@ func TestParentPermissionModeGetterUsesLiveSessionSnapshot(t *testing.T) {
 	})
 	config := baseAgentConfig()
 
-	if got := executor.requestPermissionMode(config, tool.AgentExecRequest{Mode: "default"}); got != PermissionDefault {
-		t.Fatalf("initial inherited mode = %q, want default", got)
+	if got := executor.requestPermissionMode(config, tool.AgentExecRequest{Mode: "default"}); got != PermissionExplore {
+		t.Fatalf("initial inherited mode = %q, want explore", got)
 	}
 	permissions.SetMode(setting.ModeBypassPermissions)
 	if got := executor.requestPermissionMode(config, tool.AgentExecRequest{Mode: "default"}); got != PermissionBypass {
@@ -1115,6 +1154,12 @@ func TestPermissionModeFromOperationMode(t *testing.T) {
 	}
 	if got := PermissionModeFromOperationMode(setting.ModeAutoPilot); got != PermissionAcceptEdits {
 		t.Fatalf("autopilot parent maps to %q", got)
+	}
+	if got := PermissionModeFromOperationMode(setting.ModeNormal); got != PermissionExplore {
+		t.Fatalf("normal parent maps to %q, want explore", got)
+	}
+	if got := PermissionModeFromOperationMode(setting.ModeSwarm); got != PermissionAcceptEdits {
+		t.Fatalf("swarm parent maps to %q, want acceptEdits", got)
 	}
 }
 

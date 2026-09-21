@@ -509,16 +509,18 @@ func getToolExecutionDesc(toolName string) string {
 	}
 }
 
-// RenderSystemMessage renders a system/notice core.
-func RenderSystemMessage(content string) string {
-	return systemMsgStyle.Render(content) + "\n"
+// RenderSystemMessage renders a wrapped system/notice message.
+func RenderSystemMessage(content string, width int) string {
+	return systemMsgStyle.Render(wrapNotice(content, width, 2)) + "\n"
 }
 
-// RenderAgentNotice renders a background-agent notice (a subagent completion or
-// interim report) — a "◆" marker plus the "<description> <status>" line in the
-// accent tone, so it stands out from the dim system notices as an agent message.
-func RenderAgentNotice(content string) string {
-	return agentNoticeStyle.Render("◆ "+content) + "\n"
+// RenderAgentNotice renders a wrapped background-agent notice.
+func RenderAgentNotice(content string, width int) string {
+	return agentNoticeStyle.Render(wrapNotice("◆ "+content, width, 0)) + "\n"
+}
+
+func wrapNotice(content string, width, indent int) string {
+	return strings.TrimRight(xansi.Wrap(content, max(width-indent, 1), " "), "\n")
 }
 
 // renderDecision renders the auto-review outcome as a one-line annotation

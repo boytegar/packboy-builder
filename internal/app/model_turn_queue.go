@@ -73,7 +73,11 @@ func (m *model) releaseQueuedMessage() (tea.Cmd, bool) {
 	m.conv.Append(core.ChatMessage{Role: core.RoleUser, Content: item.Content, Images: item.Images})
 	svc, content, images := m.services.Agent, item.Content, item.Images
 	send := func() tea.Msg {
-		svc.Send(content, images)
+		if !svc.Send(content, images) {
+			// A queued message released into a just-stopped agent would otherwise
+			// vanish; report it so the handler returns it to the textarea.
+			return agentSendDroppedMsg{content: content, images: images}
+		}
 		return nil
 	}
 	return tea.Batch(append(m.CommitMessages(), send)...), true

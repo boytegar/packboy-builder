@@ -192,14 +192,14 @@ func RenderMessageAt(p RenderContext, idx int, isStreaming bool) string {
 			// The post-compaction summary is injected as a user message (the
 			// model reads it, and it persists/seeds resume), but it's shown as a
 			// system notice — not a "❭" user turn — so the transcript stays clean.
-			sb.WriteString(RenderSystemMessage(msg.DisplayContent))
+			sb.WriteString(RenderSystemMessage(msg.DisplayContent, p.Width))
 		case isAgentEnvelope(msg.Content):
 			// A background-agent envelope (task completion / relayed message) is
 			// submitted to the model as a user turn and persisted as raw XML.
 			// Live it shows as a green notice; on resume the turn is rebuilt from
 			// the transcript, so collapse it to the same one-line notice here
 			// instead of dumping the raw <task-notification>/<agent-message> XML.
-			sb.WriteString(RenderAgentNotice(agentEnvelopeSummary(msg.Content)))
+			sb.WriteString(RenderAgentNotice(agentEnvelopeSummary(msg.Content), p.Width))
 		default:
 			sb.WriteString(RenderUserMessage(msg.Content, msg.DisplayContent, msg.Images, p.MDRenderer, p.Width))
 			if autopilotDriven {
@@ -208,9 +208,9 @@ func RenderMessageAt(p RenderContext, idx int, isStreaming bool) string {
 		}
 	case core.RoleNotice:
 		if msg.AgentNotice {
-			sb.WriteString(RenderAgentNotice(msg.Content))
+			sb.WriteString(RenderAgentNotice(msg.Content, p.Width))
 		} else {
-			sb.WriteString(RenderSystemMessage(msg.Content))
+			sb.WriteString(RenderSystemMessage(msg.Content, p.Width))
 		}
 	case core.RoleAssistant:
 		sb.WriteString(renderAssistantWithTools(p, msg, idx, isStreaming))

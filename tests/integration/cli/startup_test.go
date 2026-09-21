@@ -133,10 +133,46 @@ func TestHelpCommand(t *testing.T) {
 	}
 
 	output := string(out)
-	for _, expected := range []string{"-p", "--continue", "--resume", "pcb -r <session-id>", "--plugin-dir", "--persona", "--yolo", "version"} {
+	for _, expected := range []string{"-p", "--continue", "--resume", "pcb -r <session-id>", "--plugin-dir", "--persona", "--yolo", "--send", "version"} {
 		if !strings.Contains(output, expected) {
 			t.Errorf("help output missing %q\nfull output:\n%s", expected, output)
 		}
+	}
+}
+
+// TestSendFlagRejectsConflicts verifies the --send guard rails without needing a
+// provider: --send cannot pair with -p (no TUI to submit into) or with a
+// positional message (which already submits on launch), and `--send -` needs a
+// non-empty stdin. Each must fail fast with a message naming the conflict rather
+// than launching and submitting two turns or an empty one.
+func TestSendFlagRejectsConflicts(t *testing.T) {
+	bin := buildBinary(t)
+
+	cases := []struct {
+		name    string
+		args    []string
+		stdin   string
+		wantSub string
+	}{
+		{"with print flag", []string{"--send", "hi", "-p", "print me"}, "", "--print"},
+		{"with positional", []string{"--send", "hi", "positional"}, "", "positional"},
+		{"dash empty stdin", []string{"--send", "-"}, "", "stdin"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := exec.Command(bin, tc.args...)
+			cmd.Env = filteredEnv("HOME")
+			cmd.Env = append(cmd.Env, "HOME="+t.TempDir())
+			cmd.Stdin = strings.NewReader(tc.stdin)
+
+			out, err := cmd.CombinedOutput()
+			if err == nil {
+				t.Fatalf("expected non-zero exit, got success with output: %s", out)
+			}
+			if !strings.Contains(string(out), tc.wantSub) {
+				t.Errorf("error output %q missing %q", out, tc.wantSub)
+			}
+		})
 	}
 }
 

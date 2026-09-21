@@ -7,6 +7,9 @@
 | Flag | Behavior |
 |------|----------|
 | `pcb` | Launch interactive TUI |
+| `pcb "message"` | Launch TUI and submit the message on startup |
+| `pcb --send "message"` | Launch TUI and submit the message on startup (flag form) |
+| `pcb --send -` | Launch TUI and submit piped stdin on startup |
 | `pcb -p "prompt"` | Non-interactive: print response to stdout, no TUI |
 | `pcb --plan "task"` | Start in plan mode (read-only) |
 | `pcb -c` | Resume the most recent session |
@@ -26,6 +29,31 @@
 - **Print mode (`-p`)**: no TUI; response is written to stdout line by line.
 - **Plan mode**: status bar shows `[PLAN MODE]`; write tools are blocked.
 - **Session resume (`-r`)**: a scrollable session picker is shown before the TUI starts.
+
+### Auto-send (`--send`, positional message)
+
+`pcb "message"` and `pcb --send "message"` both launch the TUI and **submit** the
+message as soon as it is up — no Enter needed. The positional form is the
+everyday shortcut; `--send` is the flag form, for supervisors and scripts that
+need a stable flag rather than a positional argument.
+
+The two differ only in how the message is supplied:
+
+| | `pcb "message"` | `pcb --send "message"` |
+|---|---|---|
+| Input | positional argument | flag value |
+| Stdin | not read | `--send -` reads the message from stdin |
+| With `-r <id>` | first positional is taken as the session ID | unambiguous — pair freely: `pcb -r <id> --send "msg"` |
+
+Guard rails, all rejected at the CLI with a message naming the conflict:
+
+- `--send` + `-p`/`--print` — print mode has no TUI to submit into.
+- `--send` + a positional message — the positional already submits on launch, so both together would submit two turns.
+- `--send -` with empty stdin — there is nothing to submit.
+
+A bare `echo "msg" | pcb` does **not** take this path: with no flag, piped stdin
+selects print mode (response to stdout, exit). Use `echo "msg" | pcb --send -`
+to submit piped input into the TUI instead.
 
 ### `--yolo` vs `/yolo`
 
@@ -57,8 +85,9 @@ Covered:
 
 ```
 TestVersionCommand                — pcb version prints version string without provider
-TestHelpCommand                   — pcb help shows usage text
+TestHelpCommand                   — pcb help shows usage text (incl. --send)
 TestNonInteractivePrintMode       — -p writes response to stdout, no TUI
+TestSendFlagRejectsConflicts      — --send rejects -p, positional message, empty `--send -` stdin
 TestSessionFork_IsIndependent     — --fork creates independent session with ParentSessionID
 TestSession_ContinueRestoresMessages — -c restores all messages in correct order
 TestPlanMode_BlocksWriteTools     — --plan flag: write tools are blocked
@@ -72,6 +101,16 @@ never writes `settings.json`.
 
 ```bash
 GOCACHE=/tmp/gocache go test ./internal/app/ -run Yolo
+```
+
+Unit coverage for `--send`:
+
+- `cmd/pcb/send_test.go` — `resolveSend`: flag value, `-` reads stdin (and trims), empty-stdin error, rejection of `-p` and positional, and that only `-` touches stdin (the pipe-ownership contract).
+- `internal/app/send_launch_test.go` — `applyRunOptions` maps `Send` onto the initial-prompt path, and `Send` wins over `Prompt` when a caller bypasses the CLI guard.
+
+```bash
+GOCACHE=/tmp/gocache go test ./cmd/pcb/ -run Send
+GOCACHE=/tmp/gocache go test ./internal/app/ -run Send
 ```
 
 ## Interactive Tests (tmux)

@@ -82,11 +82,19 @@ approve once, `A` to approve-all for this session.
 ## One-Shot and Piped Modes
 
 ```bash
-pcb "explain this function"          # one-shot, prints answer and exits
-cat main.go | pcb "review"           # piped input
+pcb "explain this function"          # open TUI, submit the message on launch
+pcb --send "review main.go"          # same, flag form (use with -r <id> or scripts)
+echo "review" | pcb --send -         # submit piped stdin into the TUI
+pcb -p "explain this function"       # one-shot: print answer and exit, no TUI
+cat main.go | pcb -p "review"        # piped input in print mode
 pcb --continue                       # resume the last session
+pcb --continue --send "continue"     # resume and submit immediately
 pcb --yolo                           # start with tool calls auto-accepted (this launch only)
 ```
+
+`pcb "message"` and `pcb --send "message"` both submit on launch; `-p` is the
+non-interactive form that prints and exits. A bare pipe (`cat f | pcb`) selects
+print mode — add `--send -` to reach the TUI instead.
 
 ## Where Configuration Lives
 

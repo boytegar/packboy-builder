@@ -91,16 +91,18 @@ type runConfig struct {
 // schema.
 func PermissionModeFromOperationMode(mode setting.OperationMode) PermissionMode {
 	switch mode {
+	case setting.ModeSwarm:
+		return PermissionAcceptEdits
 	case setting.ModeAutoAccept, setting.ModeAutoPilot:
 		return PermissionAcceptEdits
 	case setting.ModeBypassPermissions:
 		return PermissionBypass
 	case setting.ModeDontAsk:
 		return PermissionDontAsk
-	case setting.ModeReadOnly:
+	case setting.ModeNormal, setting.ModeReadOnly:
 		return PermissionExplore
 	default:
-		return PermissionDefault
+		return PermissionExplore
 	}
 }
 

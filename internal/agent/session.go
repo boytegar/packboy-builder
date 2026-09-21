@@ -92,16 +92,21 @@ func (s *Session) Messages() []core.Message {
 	return ag.Messages()
 }
 
-func (s *Session) Send(content string, images []core.Image) {
+// Send delivers a user message to the running agent's inbox and reports whether
+// it was accepted. A false return means no agent was active and the message was
+// NOT delivered — the caller still owns it and must surface it rather than let
+// it disappear. Callers that ignore the result reintroduce a silent drop.
+func (s *Session) Send(content string, images []core.Image) bool {
 	s.mu.RLock()
 	ag := s.agent
 	s.mu.RUnlock()
 	if ag == nil {
-		glog.QueueLog("Session.Send: agent is nil, SILENT DROP (content len=%d)", len(content))
-		return
+		glog.QueueLog("Session.Send: agent is nil, message NOT delivered (content len=%d)", len(content))
+		return false
 	}
 	glog.QueueLog("Session.Send: delivering content len=%d to agent inbox", len(content))
 	ag.Inbox() <- core.Message{Role: core.RoleUser, Content: content, Images: images}
+	return true
 }
 
 // Compact asks the running agent to compact in place using the precomputed

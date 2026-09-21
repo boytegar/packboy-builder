@@ -156,6 +156,26 @@ func (m *ConversationModel) RemoveEmptyLastAssistant() {
 	}
 }
 
+// DropUncommittedTrailingUser removes the trailing user row that a turn appended
+// before handing its content back to the textarea. A message the agent never
+// accepted must not leave a phantom turn in the transcript, or resubmitting it
+// renders the same text twice. Only uncommitted rows are eligible, so committed
+// scrollback is never touched, and the content must match — a tail that isn't
+// this turn's own row means the conversation moved on and must be left alone.
+// Reports whether a row was removed.
+func (m *ConversationModel) DropUncommittedTrailingUser(content string) bool {
+	n := len(m.Messages)
+	if n == 0 || n <= m.CommittedCount {
+		return false
+	}
+	last := m.Messages[n-1]
+	if last.Role != core.RoleUser || last.Content != content {
+		return false
+	}
+	m.Messages = m.Messages[:n-1]
+	return true
+}
+
 func (m *ConversationModel) MarkLastInterrupted() {
 	for i := len(m.Messages) - 1; i >= 0; i-- {
 		msg := &m.Messages[i]

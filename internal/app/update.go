@@ -349,14 +349,22 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case mainNoticeMsg:
 		return m, m.onMainNotice(msg.notice)
 	case input.MCPToolsSyncedMsg:
-		// MCP tools finished syncing (server connected). Stop the agent so
-		// ensureAgentSession rebuilds on the next user message with a toolset that
-		// includes this server's tools. Tools are ready before the agent opens —
-		// the agent is never built alongside an in-progress MCP connect.
-		if m.services.Agent.Active() {
-			m.StopAgentSession()
-		}
+		// MCP tools finished syncing (server connected). Deliberately no eager
+		// StopAgentSession: ensureAgentSession already rebuilds on
+		// mcpToolsSignature drift at the next turn start, which delivers the same
+		// toolset without the failures an eager stop causes.
+		//
+		// Startup auto-connect emits one of these per configured server, seconds
+		// after launch. Stopping here killed the launch turn: a `pcb "<prompt>"`
+		// submit builds the agent and sends the message in a separate goroutine, so
+		// a stop landing in between left Session.Send with a nil agent — the message
+		// was dropped with nothing but a debug-log line. Every later server that
+		// connected mid-stream did the same to a running turn (OnAgentStop(nil)
+		// treats it as a clean stop and posts no notice). The turn survives now; the
+		// next turn's drift check picks up the new tools.
 		return m, nil
+	case agentSendDroppedMsg:
+		return m, m.handleAgentSendDropped(msg)
 	case selfLearnStartedMsg:
 		return m, m.onSelfLearnStarted()
 	case selflearnTickMsg:

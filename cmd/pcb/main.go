@@ -51,6 +51,7 @@ var cliOpts struct {
 	pluginDir string
 	persona   string // --persona: persona name to activate on startup
 	yolo      bool   // --yolo: bypass permissions for this launch only
+	send      string // --send: message to submit on launch ("-" reads stdin)
 }
 
 func init() {
@@ -66,6 +67,7 @@ func init() {
 	rootCmd.PersistentFlags().StringVar(&cliOpts.pluginDir, "plugin-dir", "", "Load plugins from a specific directory")
 	rootCmd.Flags().StringVar(&cliOpts.persona, "persona", "", "Activate a persona on startup")
 	rootCmd.Flags().BoolVar(&cliOpts.yolo, "yolo", false, "Bypass permissions for this launch (auto-accept all tool calls)")
+	rootCmd.Flags().StringVar(&cliOpts.send, "send", "", "Auto-submit this message when the TUI starts (\"-\" reads it from stdin)")
 
 	// Register flags on version subcommand
 	versionCmd.Flags().Bool("json", false, "Output version information in JSON format")
@@ -100,14 +102,13 @@ Bring your model, tools, skills, plugins, MCP servers, and subagents.
 
 Non-interactive mode:
   pcb -p "your prompt"     Print response and exit
-  echo "msg" | pcb -p ""   Pipe stdin in print mode`,
+  echo "msg" | pcb -p ""   Pipe stdin in print mode
+
+Auto-send mode (interactive TUI, message submitted on launch):
+  pcb --send "your prompt" Auto-submit a message into the TUI
+  echo "msg" | pcb --send -  Submit piped stdin into the TUI`,
 	Args: cobra.ArbitraryArgs,
 	Run: func(cmd *cobra.Command, args []string) {
-		printPrompt := cliOpts.print
-		if printPrompt == "" {
-			printPrompt = readStdin()
-		}
-
 		// When -r is used with an argument, treat it as a session ID
 		var resumeID string
 		if cliOpts.resume && len(args) > 0 {
@@ -117,9 +118,24 @@ Non-interactive mode:
 
 		prompt := strings.Join(args, " ")
 
+		// Resolve --send before touching stdin: `--send -` is the owner of the
+		// pipe, and readStdin drains it, so a preceding unconditional read would
+		// leave nothing to send.
+		sendPrompt, err := resolveSend(cliOpts.send, cmd.Flags().Changed("print"), prompt, readStdin)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			os.Exit(1)
+		}
+
+		printPrompt := cliOpts.print
+		if printPrompt == "" && sendPrompt == "" {
+			printPrompt = readStdin()
+		}
+
 		opts := setting.RunOptions{
 			Print:     printPrompt,
 			Prompt:    prompt,
+			Send:      sendPrompt,
 			PluginDir: cliOpts.pluginDir,
 			Persona:   cliOpts.persona,
 			Continue:  cliOpts.cont,
@@ -159,6 +175,41 @@ func readStdin() string {
 		}
 	}
 	return ""
+}
+
+// resolveSend resolves the --send flag into the message the TUI should submit on
+// launch, or "" when the flag is absent. readStdin is injected so the "-" path is
+// testable without a real pipe. printMode reports whether -p/--print was passed
+// (not whether it carried a value): `-p ""` with piped stdin is still print mode,
+// so an explicit flag must be what's rejected here.
+//
+// "-" reads the message from stdin, which is how a supervisor submits into an
+// interactive session (`echo "msg" | pcb --send -`) — the bare `echo "msg" | pcb`
+// form is print mode instead, so it cannot reach the TUI.
+//
+// --send and -p are mutually exclusive: -p prints a response and exits without a
+// TUI, so a send target would never exist. A bare positional message is rejected
+// too — it already auto-submits, so pairing it with --send would submit two turns.
+func resolveSend(flag string, printMode bool, positional string, readStdin func() string) (string, error) {
+	if flag == "" {
+		return "", nil
+	}
+	if printMode {
+		return "", fmt.Errorf("--send cannot be combined with -p/--print (print mode has no TUI to submit into)")
+	}
+	if positional != "" {
+		return "", fmt.Errorf("--send cannot be combined with a positional message (%q already submits on launch); pass the message to --send instead", positional)
+	}
+	if flag == "-" {
+		// Re-trim: an injected reader (or a future stdin source) need not trim
+		// the way readStdin does, and a whitespace-only message is no message.
+		msg := strings.TrimSpace(readStdin())
+		if msg == "" {
+			return "", fmt.Errorf("--send - expected a message on stdin, but stdin was empty")
+		}
+		return msg, nil
+	}
+	return flag, nil
 }
 
 var versionCmd = &cobra.Command{
@@ -223,6 +274,7 @@ Packboy Builder - fast, open agent harness for the terminal
 Usage:
   pcb                        Start interactive chat mode
   pcb "message"              Interactive mode with initial prompt
+  pcb --send "message"       Interactive mode, message submitted on launch
   pcb -p "prompt"            Non-interactive print mode
   pcb [command]              Run a command
 
@@ -233,6 +285,12 @@ Print Mode (non-interactive):
 Interactive Mode:
   pcb                        Start chat
   pcb "Explain this code"    Start chat with initial prompt
+
+Auto-Send Mode (interactive; message submitted as soon as the TUI is up):
+  pcb --send "your prompt"   Submit a message on launch
+  pcb -c --send "continue"   Submit into the resumed session
+  echo "msg" | pcb --send -  Submit piped stdin
+  (--send cannot be combined with -p or a positional message)
 
 Session:
   pcb -c, --continue         Resume the most recent session
@@ -265,6 +323,7 @@ Slash Commands:
 Examples:
   pcb                        Start interactive chat
   pcb "Explain this code"    Interactive with initial prompt
+  pcb --send "Explain this"  Interactive, submitted automatically
   pcb -p "Explain this code" Print response and exit
   pcb -c                     Resume previous session
   pcb version                Show version

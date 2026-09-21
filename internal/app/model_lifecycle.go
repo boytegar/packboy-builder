@@ -111,8 +111,15 @@ func (m *model) applyRunOptions(opts setting.RunOptions) error {
 		}
 	}
 
+	// Prompt is the positional message; Send is the --send flag. Both mean "submit
+	// on launch" and land on the same initialPromptMsg path, so the CLI rejects
+	// setting both rather than submitting two turns. Send is applied last so a
+	// caller that bypasses the CLI guard still gets deterministic behavior.
 	if opts.Prompt != "" {
 		m.env.InitialPrompt = opts.Prompt
+	}
+	if opts.Send != "" {
+		m.env.InitialPrompt = opts.Send
 	}
 
 	if opts.Persona != "" {

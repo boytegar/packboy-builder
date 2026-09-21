@@ -319,6 +319,21 @@ func (m *model) notifyNoProvider() tea.Cmd {
 	return tea.Batch(m.CommitMessages()...)
 }
 
+// handleAgentSendDropped recovers a turn the agent never accepted: the send
+// goroutine found the session stopped before it could deliver (see
+// agentSendDroppedMsg). The content is returned to the textarea — with its
+// images — and the phantom user row is dropped so a resubmit doesn't render the
+// text twice. The session is left stopped; the next Enter rebuilds it, which is
+// the same path a second manual prompt already takes. Without this the turn
+// vanished entirely, showing only a debug-log line.
+func (m *model) handleAgentSendDropped(msg agentSendDroppedMsg) tea.Cmd {
+	log.QueueLog("handleAgentSendDropped: returning undelivered content to textarea (len=%d images=%d)", len(msg.content), len(msg.images))
+	m.conv.DropUncommittedTrailingUser(msg.content)
+	m.userInput.ReturnToTextarea(msg.content, msg.images)
+	m.conv.AddNotice("The agent stopped before that message was delivered — resubmit to send it.")
+	return tea.Batch(m.CommitMessages()...)
+}
+
 // HandleSkillInvocation runs the agent against the pending skill
 // invocation: consume → append to conv → SubmitToAgent. Plugin root
 // (if the skill came from a plugin) is set on the agent so hooks/tools
