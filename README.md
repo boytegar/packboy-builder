@@ -32,31 +32,13 @@ Three properties, and Packboy Builder refuses to trade any one of them for the o
 
 **Small** — ~2.3k tokens of harness reach the model before your first message; the rest of the context window goes to your work. On disk, one 12 MB binary with zero runtime deps — it drops onto a laptop, a CI runner, or a `scratch` container.
 
-**Fast** — ~0.01s cold start, and a full tool-use task returns in ~3.3s end to end. What you wait on is the model, not the client ([benchmark](#benchmark-pcb-vs-claude-code)).
+**Fast** — ~0.01s cold start, and a full tool-use task returns in ~3.3s end to end. What you wait on is the model, not the client ([benchmark](#benchmark-packboy-builder-vs-claude-code)).
 
 **Open** — plug in models, skills, subagents, and MCP servers; write your own system prompt, autopilot goals, and self-learning strategy; replay any run in `pcb inspector`.
 
 **Minimal overhead, not a minimal agent.**
 
 <sub>*The name — **Packboy Builder**, written **三** ("three") and drawn **☰**. From the Dao De Jing, 三生万物 — "three begets the ten-thousand things": one runtime that becomes any agent, running a three-step loop (reason → act → observe). The command stays `pcb`.*</sub>
-
-## Open architecture
-
-<details>
-<summary><b>Overview diagram</b></summary>
-
-<div align="center">
-  <img src="assets/pcb.png" alt="Packboy Builder — pluggable models, search backends, personas, skills &amp; extensions, and a self-evolving agent" width="100%">
-</div>
-
-</details>
-
-**Plug in** — nothing is hardwired. Models from Anthropic, OpenAI, Google, DeepSeek, Ollama, and a dozen more; the web search backend of your choice; extensions of every kind — skills, subagents, MCP servers, plugins, hooks.
-
-**Write** — how the agent behaves is text you own, not something baked into the binary. Compose the system prompt ([how](docs/concepts/harness-channels.md)), bundle it into a persona you can switch, give autopilot a goal, set the strategy self-learning follows.
-
-**Oversee** — nothing runs unwatched. You choose how much Packboy Builder may do without asking, and subagents inherit that choice ([permissions](docs/concepts/permission-model.md)); the inspector replays any run exactly as the model saw it.
-
 
 ## Installation
 
@@ -128,25 +110,113 @@ yay -S pcb-bin
 
 ## Usage
 
+`pcb` launches the interactive TUI. Every other form is a flag or a subcommand on the same binary.
+
+### Launching
+
 ```bash
 pcb                          # interactive
-pcb "explain this function"  # one-shot
+pcb "explain this function"  # interactive, prompt submitted on launch
+pcb --send "message"         # interactive, submitted once the TUI is up
 pcb -p "do something"        # print mode (no TUI), pipe-friendly
-pcb --continue               # resume the latest session
-pcb --resume                 # pick a past session to resume
+pcb -c                       # resume the most recent session
+pcb -r                       # pick a past session to resume
 ```
 
-Subcommands: `inspector` · `agent` · `plugin` · `mcp` — run `pcb <command> --help` for each.
+A bare positional message and `--send` both auto-submit on launch; the difference is how the message
+arrives. `--send` is the flag form, so it stays unambiguous next to `-r <id>` (where the first
+positional is read as a session ID) and can take a pipe: `echo "msg" | pcb --send -`. The bare
+`echo "msg" | pcb` path is print mode instead — no TUI.
 
-| What | How |
+### Flags
+
+| Flag | What it does |
 |---|---|
-| Model · thinking budget | `/models` · `Ctrl+T` |
-| Permission mode | `Shift+Tab` (ask · auto-accept · autopilot) |
-| Long-running work · learning | `/autopilot` · `/goal` · `/evolve` |
-| All slash commands | `/help` |
-| Keys | `Enter` send · `Alt+Enter` newline · `Esc` stop · `Ctrl+O` expand tool · `Ctrl+C` cancel · `Ctrl+D` exit |
+| `-p, --print <prompt>` | Non-interactive print mode. Prints the response and exits; pairs with piped stdin (`echo "data" \| pcb -p "analyze"`). Mutually exclusive with `--send` |
+| `-c, --continue` | Resume the most recent session |
+| `-r, --resume [id]` | Select and resume a previous session, or resume a specific `<id>` |
+| `--send <message>` | Auto-submit a message when the TUI starts; `--send -` reads it from stdin |
+| `--persona <name>` | Activate a persona on startup |
+| `--yolo` | Bypass permissions for this launch only — never persisted, so the next launch returns to the approving default |
+| `--plugin-dir <path>` | Load plugins from a specific directory |
 
-[`docs/guides/getting-started.md`](docs/guides/getting-started.md)
+### Subcommands
+
+| Command | What it does |
+|---|---|
+| `pcb version [--json]` | Print version, build time, Go version, and commit |
+| `pcb update` | Check for a newer release and install it |
+| `pcb inspector` | Serve the local transcript inspector for this project's sessions. Read-only; binds `127.0.0.1` on a random port by default (`--addr` to pin, `--no-open` to skip the browser) |
+| `pcb agent run` | Run a headless agent: `--prompt`, `--name`, `--model`, `--max-steps` |
+| `pcb plugin` | `list` · `install <plugin>@<marketplace>` · `uninstall` · `enable` · `disable` · `validate` · `info` (most take `-s/--scope user\|project\|local`) |
+| `pcb mcp` | `add` · `add-json` · `edit` · `list` · `get` · `remove` (stdio, http, or sse via `-t/--transport`) |
+
+Run `pcb <command> --help` for the full flag set of any subcommand.
+
+### Keys
+
+| Key | Action |
+|---|---|
+| `Enter` | Send the message |
+| `Alt+Enter` · `Shift+Enter` · `Ctrl+J` | Insert a newline |
+| `Up` / `Down` | Walk input history (opens the queue when one is waiting) |
+| `Esc` | Stop the running response |
+| `Shift+Tab` | Cycle the operation mode (default → read-only → swarm) |
+| `Ctrl+T` | Cycle thinking effort (none · low · medium · high · xhigh) |
+| `Alt+T` | Toggle the task list |
+| `Ctrl+O` | Expand the current tool result |
+| `Ctrl+E` | Expand or collapse everything |
+| `Ctrl+C` | Clear the input; stop the response; start a new session — press twice to quit |
+| `Ctrl+D` | Exit |
+| `Ctrl+L` | Clear the conversation |
+| `Ctrl+U` | Clear the queued messages |
+| `Ctrl+V` · `Ctrl+Y` | Paste an image from the clipboard |
+| `Tab` | Accept the inline prompt suggestion |
+
+### Slash commands
+
+Type `/` in the input box for the live list with fuzzy matching. The built-ins:
+
+| Command | What it does |
+|---|---|
+| `/models` | Select the model and manage provider connections |
+| `/new` | Start a fresh session — persists and closes the current one |
+| `/clear` | Clear the chat history |
+| `/fork` | Fork the current conversation into a new session |
+| `/resume` | Resume a previous session |
+| `/name` | Set or change the current session's name |
+| `/compact` | Summarize the conversation to reduce context size |
+| `/persona` (alias `/identity`) | Switch the active persona |
+| `/tools` | Enable or disable tools |
+| `/skills` | Manage skill states |
+| `/agents` | Manage available agents |
+| `/mcp` | Manage MCP servers — add, edit, remove, connect, list |
+| `/plugin` | Manage plugins — list, install, marketplace, enable, disable, info |
+| `/reload-plugins` | Reload plugins and refresh plugin-backed skills, agents, MCP, and hooks |
+| `/think` | Set or cycle thinking effort |
+| `/tokenlimit` | Set input/output token budgets for the main agent vs. subagents |
+| `/search` | Select the search engine for web search |
+| `/config` | Configure appearance and other settings |
+| `/init` | Create `AGENTS.md` (or `CLAUDE.md` with `--claude`) and rules |
+| `/memory` | View and edit memory files, with `@import` support |
+| `/loop` | Schedule recurring or one-shot prompts; manage loop jobs |
+| `/goal` | State a goal and let autopilot drive until it's met (`/goal <text>`, `/goal clear`) |
+| `/autopilot` | Configure the autopilot copilot — steers, system prompt, mission |
+| `/evolve` | Configure self-learning (skills and memory) |
+| `/refine` | Review the trajectory and apply evidence-backed updates to harness state — prompts, memories, skills, subagent specs — with rollback |
+| `/yolo` | Toggle bypass permissions (`/yolo`, `/yolo on\|off`) |
+| `/help` | Show every available command |
+| `/quit` | Exit (`/exit` also works) |
+
+Alongside those, the binary ships prompt workflows that expand into a structured instruction
+when you invoke them: `/simplify`, `/plan`, `/graph`, and the knowledge-graph series
+`/kg-tutor`, `/kg-scope`, `/kg-schema`, `/kg-extract`, `/kg-relations`, `/kg-events`,
+`/kg-fuse`, `/kg-eval`, `/kg-rag`.
+
+Anything under `~/.pcb/commands/`, `.pcb/commands/`, or a plugin's `commands/` directory joins
+the same list, and same-named commands override the built-ins.
+
+[`docs/guides/getting-started.md`](docs/guides/getting-started.md) · [full slash-command reference](docs/reference/slash-commands.md)
 
 ### Configuration
 
@@ -239,36 +309,3 @@ Comparable feature sets — the gap is client-side overhead, not capability. [`d
 - [Hooks](docs/packages/2-feature/hook.md) · [Permissions](docs/concepts/permission-model.md) · [Tasks](docs/packages/2-feature/task.md)
 - [Inspector](docs/packages/2-feature/inspector.md) — local web UI for transcript replay and debugging
 - Per-package design under [`docs/packages/`](docs/packages/) — start at [Package Index](docs/packages/index.md)
-
-## Related Projects
-
-- [Claude Code](https://claude.ai/code) — Anthropic's AI coding assistant
-- [Aider](https://github.com/paul-gauthier/aider) — AI pair programming in terminal
-- [Continue](https://github.com/continuedev/continue) — Open-source AI code assistant
-
-## Community
-
-Two ways in — WeChat for the Chinese community, Slack for everyone else:
-
-<div align="center">
-<table>
-<tr>
-<td align="center" width="50%">
-  <img src="assets/wechat.jpg" alt="WeChat official account 极客外传 QR code" width="200"><br>
-  <sub>关注公众号「极客外传」· 回复 <code>pcb</code> 或 <code>三</code> 入群</sub>
-</td>
-<td align="center" width="50%">
-  <img src="assets/slack.png" alt="Packboy Builder Slack QR code" width="200"><br>
-  <sub>Scan or <a href="https://join.slack.com/t/sanaico/shared_invite/zt-3zvfr8v6f-dchFpvpufY7fKA7tG7lhIg">join our Slack</a></sub>
-</td>
-</tr>
-</table>
-</div>
-
-## Contributing
-
-Contributions welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
-
-## License
-
-Apache License 2.0 - see [LICENSE](LICENSE) for details.

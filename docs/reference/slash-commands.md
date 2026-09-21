@@ -7,26 +7,71 @@ Slash commands are typed directly in the TUI input box. They trigger local UI ac
 | Command | Function |
 |---------|----------|
 | `/models` | Select model and manage provider connections |
-| `/persona` | Switch the active persona (alias: `/identity`) |
+| `/new` | Start a fresh session (persists and closes the current one) |
 | `/clear` | Clear chat history |
-| `/fork` | Fork the current session |
-| `/resume` | Resume a previous session |
-| `/help` | Show available commands |
+| `/fork` | Fork the current conversation into a new session |
+| `/resume` | Resume a previous session (opens the session selector) |
+| `/name` | Set or change the current session's name |
+| `/compact` | Summarize the conversation to reduce context size |
+| `/persona` | Switch the active persona (alias: `/identity`) |
 | `/tools` | Enable / disable tools |
-| `/plan` | Enter plan mode |
-| `/skills` | Manage skill states |
-| `/agents` | Manage agents |
-| `/tokenlimit` | Set input/output token budgets for main agent vs sub-agents (saved to global settings) |
-| `/compact` | Compress conversation history |
+| `/skills` | Manage skill states (enable / disable / activate) |
+| `/agents` | Manage available agents (enable / disable) |
+| `/mcp` | Manage MCP servers (add / edit / remove / connect / list) |
+| `/plugin` | Manage plugins (list / install / marketplace / enable / disable / info) |
+| `/reload-plugins` | Reload plugins and refresh plugin-backed skills, agents, MCP, and hooks |
+| `/think` | Set or cycle thinking effort (none / low / medium / high / xhigh) |
+| `/tokenlimit` | Set input/output token budgets for the main agent vs. sub-agents (saved to global settings) |
+| `/search` | Select the search engine for web search |
+| `/config` | Configure appearance and other settings |
 | `/init` | Create AGENTS.md (or CLAUDE.md with `--claude`) and rules |
-| `/memory` | View / edit memory files |
-| `/mcp` | Manage MCP servers |
-| `/plugin` | Manage plugins |
-| `/reload-plugins` | Reload plugins and refresh plugin-backed components |
-| `/think` | Cycle or set thinking effort (none / low / medium / high / xhigh) |
+| `/memory` | View and manage memory files (list / show / edit) with `@import` support |
 | `/loop` | Schedule recurring or one-shot prompts and manage loop jobs |
-| `/search` | Select search engine for web search |
+| `/goal` | State a goal and let autopilot drive until it's met (`/goal <text>`, `/goal clear`) |
+| `/autopilot` | Configure the autopilot copilot (steers, system prompt, mission) |
+| `/evolve` | Configure self-learning (skills and memory) |
 | `/refine` | Review trajectory and apply evidence-backed updates to harness state (prompts, memories, skills, subagent specs) with rollback support |
+| `/yolo` | Toggle bypass permissions — auto-accept all tool calls (`/yolo`, `/yolo on\|off`) |
+| `/help` | Show available commands |
+| `/quit` | Exit the application (`/exit` also works) |
+
+`/models`, `/new`, `/clear`, `/fork`, `/resume`, `/name`, `/compact`, `/persona` (`/identity` is a
+second registry entry aliasing it), `/tools`, `/skills`, `/agents`, `/mcp`, `/plugin`,
+`/reload-plugins`, `/think`, `/tokenlimit`, `/search`, `/config`, `/init`, `/memory`, `/loop`,
+`/goal`, `/autopilot`, `/evolve`, `/refine`, `/yolo`, `/help`, and `/quit` are the registry's
+built-ins (`internal/command/registry.go`).
+
+`/add` and `/selflearn-demo` have handlers but are intentionally absent from the `/help`
+listing. `/add` is the `<file>#<symbol>` context-attachment form.
+
+## Builtin prompt commands
+
+The binary also ships prompt workflows — invoking one expands its markdown body into a
+structured instruction instead of running a local UI action. They surface in `/help` under
+"Custom Commands", and a same-named command on disk overrides them
+(`internal/command/builtin.go`):
+
+| Command | Function |
+|---------|----------|
+| `/simplify` | Review the changed code with 4 parallel cleanup agents (reuse, simplification, efficiency, altitude), then apply the fixes |
+| `/plan` | Plan a feature/change — gather knowledge to ≥90% confidence, ask clarifying questions if below threshold, then write a grounded plan to `notes/active/` |
+| `/graph` | Graph engineering entry point — knowledge graphs (ontology, extraction, fusion, GraphRAG) + task graphs (diamond, stop rule, human gate). Routes to the `/kg-*` workflows |
+| `/kg-tutor` | Learn the 9-stage knowledge graph pipeline interactively |
+| `/kg-scope` | Model a domain before writing code — entity types, relation types, competency questions |
+| `/kg-schema` | Turn a scope draft into a real ontology — class hierarchy, domain/range, Turtle serialization |
+| `/kg-extract` | Design the extraction pipeline — source routing, chunking, failure modes, hand-check protocol |
+| `/kg-relations` | Typed triple extraction with provenance — prompt, distant-supervision baseline, rejection rules |
+| `/kg-events` | Model events as first-class nodes — trigger, arguments, time anchor, causal/temporal edges |
+| `/kg-fuse` | Entity resolution — blocking, match function, review band, reversible merge policy |
+| `/kg-eval` | Skeptical review — precision/recall at triple level, test-set leakage, link-prediction filtering |
+| `/kg-rag` | Wire the graph into an agent — retrieval strategy per question type, vector baseline, 30-question eval set |
+
+## Custom commands
+
+Commands under `~/.pcb/commands/`, `.pcb/commands/`, or a plugin's `commands/` directory join
+the same list, matched by full name (`namespace:name` when a namespace is set). Priority runs
+user → user-plugin → project-plugin → project, with the higher-priority command winning on a
+name collision, and any of them overriding a builtin of the same name.
 
 ## UI Interactions
 
@@ -42,19 +87,52 @@ Slash commands are typed directly in the TUI input box. They trigger local UI ac
 go test ./internal/command/... -v
 ```
 
-Covered:
+Covered — registry and resolution (`internal/command`):
 
 ```
 TestBuiltinCommandsUseModelsAndExcludeRemovedCommands
-                                         — /models is registered; /model and /glob are absent
-TestExecuteCommandExit                    — /exit returns quit command
-TestExecuteCommandUnknown                 — unknown commands show error message
-TestHandleInitCommand                     — /init creates AGENTS.md at project root
-TestHandleInitCommand (local)             — /init local explains local is no longer loaded
-TestHandleInitCommand (rules)             — /init rules creates .pcb/rules directory
-TestHandleMemoryList                      — /memory list formats output with sections
-TestExecuteCommandLoopSchedulesRecurringPrompt
-                                         — /loop recurring path is registered and handled
+                          — /models is registered; /model and /glob are absent
+TestGetMatchingCommands_IncludesDynamicProviders
+                          — dynamic providers feed the suggestion dropdown
+TestGetMatchingCommands_IncludesCustomCommands
+                          — disk commands appear alongside builtins
+TestLoadCustomCommandFile_WithFrontmatter
+TestLoadCustomCommandFile_WithoutFrontmatter
+                          — frontmatter is optional; description parsed when present
+TestLoadCustomCommandFile_NamespaceInFrontmatter
+                          — a namespace produces namespace:name
+TestIsCustomCommand_MatchesCustomCommands
+TestIsCustomCommand_MatchesUserAndProjectCommands
+                          — lookups match both the full name and the bare name
+TestLoadCommandsFromDir
+TestLoadCommandsFromDir_NonexistentDir
+                          — a missing commands/ directory is not an error
+TestProjectCommandOverridesUser
+TestUserCommandWithoutNamespace
+                          — command priority: project overrides user
+TestPluginCommandScope   — plugin-provided commands load at the right scope
+```
+
+Covered — builtin prompt commands and shadowing (`internal/command`):
+
+```
+TestSimplifyShipsAsBuiltinPromptCommand
+TestPlanShipsAsBuiltinPromptCommand
+                          — the embedded workflows resolve and appear in the listing
+TestDiskCommandShadowsBuiltinPromptCommand
+                          — a same-named command on disk overrides the builtin
+```
+
+Covered — slash handlers (`internal/app/input`, `tests/integration/cli`):
+
+```
+TestYoloCommandToggle · TestYoloCommandOnOff · TestYoloCommandUsage
+TestYoloCommandLockedOut · TestYoloCommandOffWhenLockedStillEmits
+TestGoalCommandStatesTheGoal · TestGoalCommandClears
+TestGoalCommandReportsTheCurrentGoal · TestGoalIsKeptInTheTranscript
+TestHelpCommand           — `pcb help` exits 0 and lists the commands
+TestSessionFork_IsIndependent
+                          — /fork yields a session whose history diverges from its parent
 ```
 
 Cases to add:
@@ -73,7 +151,7 @@ func TestSlashCompact_TriggersCompaction(t *testing.T) {
 }
 
 func TestSlashThink_CyclesLevels(t *testing.T) {
-    // /think must cycle off → normal → high → ultra → off
+    // /think must cycle none → low → medium → high → xhigh → none
 }
 
 func TestSlashModels_SwitchesModel(t *testing.T) {
@@ -96,8 +174,8 @@ func TestSlashTools_OpensToolSelector(t *testing.T) {
     // /tools must open the tool enable/disable overlay
 }
 
-func TestSlashPlan_EntersPlanMode(t *testing.T) {
-    // /plan must switch the app into plan mode
+func TestSlashPlan_InjectsPromptWorkflow(t *testing.T) {
+    // /plan must inject the planning prompt body, not a local UI mode
 }
 
 func TestSlashSkills_TogglesState(t *testing.T) {
@@ -130,7 +208,7 @@ tmux capture-pane -t t_cmds -p
 tmux send-keys -t t_cmds '/think' Enter
 sleep 1
 tmux capture-pane -t t_cmds -p
-# Expected: thinking level options (off / normal / high / ultra)
+# Expected: thinking level options (none / low / medium / high / xhigh)
 
 # Test 4: /models (tabbed picker for models and providers)
 tmux send-keys -t t_cmds '/models' Enter

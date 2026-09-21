@@ -30,31 +30,13 @@ Packboy Builder 是一个开源的终端 Agent 运行时：一个原生 Go 二�
 
 **小** —— 你的第一句话之前，只有约 2.3k token 的框架开销；剩下的上下文窗口全留给你的正事。落到磁盘上是一个 12 MB 的二进制、零运行时依赖 —— 笔记本、CI runner、`scratch` 容器，丢进去就能跑。
 
-**快** —— ~0.01s 冷启动，一次完整的工具调用任务端到端 ~3.3s。你等的是模型，不是客户端（[基准测试](#基准测试san-vs-claude-code)）。
+**快** —— ~0.01s 冷启动，一次完整的工具调用任务端到端 ~3.3s。你等的是模型，不是客户端（[基准测试](#基准测试packboy-builder-vs-claude-code)）。
 
 **开** —— 模型、skills、subagents、MCP servers，想接就接；system prompt、Autopilot 的目标、自我学习的策略，都由你来写；`pcb inspector` 回放任意一次运行。
 
 **小的是开销，不是 Agent 的能力。**
 
 <sub>*关于名字 —— **Packboy Builder**，即 **三**，符号取自 **☰**。语出《道德经》「三生万物」—— 一个运行时即可化身为任意 Agent，并以三步循环运转（推理 → 行动 → 观察）。命令仍是 `pcb`。*</sub>
-
-## 开放架构
-
-<details>
-<summary><b>总览图</b></summary>
-
-<div align="center">
-  <img src="assets/pcb.png" alt="Packboy Builder —— 可插拔模型、搜索后端、人设、技能与扩展，以及自我进化的 Agent" width="100%">
-</div>
-
-</details>
-
-**接** —— 没有一块是焊死的。模型可选 Anthropic、OpenAI、Google、DeepSeek、Ollama 等十余家；联网搜索后端任选；扩展涵盖 skills、subagents、MCP servers、plugins、hooks。
-
-**写** —— Agent 怎么做事，是你能改的文本，不是编死在二进制里的东西。拼装 system prompt（[原理](docs/concepts/harness-channels.md)），打包成可随时切换的 persona，给 Autopilot 一个目标，为自我学习定一套策略。
-
-**看** —— 没有一步是暗箱。Packboy Builder 能自作主张到什么程度由你定，subagent 继承同一个选择（[权限模型](docs/concepts/permission-model.md)）；Inspector 回放任意一次运行，模型看到的一切原样呈现。
-
 
 ## 安装
 
@@ -70,12 +52,23 @@ curl -fsSL https://raw.githubusercontent.com/boytegar/packboy-builder/main/insta
 irm https://raw.githubusercontent.com/boytegar/packboy-builder/main/install.ps1 | iex
 ```
 
-升级直接重新执行同样的命令。
+运行 `pcb` 即可开始。首次启动时选择模型，并按提示填入对应 API key。
 
-<details>
-<summary><b>其他方式</b></summary>
+### 升级
 
-**卸载**
+```bash
+# macOS / Linux
+curl -fsSL https://raw.githubusercontent.com/boytegar/packboy-builder/main/install.sh | bash -s upgrade
+```
+
+```powershell
+# Windows (PowerShell)
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/boytegar/packboy-builder/main/install.ps1))) upgrade
+```
+
+也可以在 TUI 内执行：`pcb update`。
+
+### 卸载
 
 ```bash
 # macOS / Linux
@@ -87,7 +80,10 @@ curl -fsSL https://raw.githubusercontent.com/boytegar/packboy-builder/main/insta
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/boytegar/packboy-builder/main/install.ps1))) uninstall
 ```
 
-**通过 Go Install**
+<details>
+<summary><b>其他方式</b></summary>
+
+**通过 Go Install（需要 Go 1.25.8+）**
 
 ```bash
 go install github.com/boytegar/packboy-builder/cmd/pcb@latest
@@ -102,29 +98,121 @@ go build -o pcb ./cmd/pcb
 mkdir -p ~/.local/bin && mv pcb ~/.local/bin/
 ```
 
+**Arch Linux (AUR)**
+
+```bash
+yay -S pcb-bin
+```
+
 </details>
 
 ## 使用
 
+`pcb` 启动交互式 TUI。其余形式都是同一个二进制上的 flag 或子命令。
+
+### 启动
+
 ```bash
 pcb                          # 交互模式
-pcb "解释这个函数"            # 一次性运行
+pcb "解释这个函数"            # 交互模式，启动时提交该提示
+pcb --send "消息"            # 交互模式，TUI 就绪后提交
 pcb -p "做某件事"             # print 模式（无 TUI），可管道
-pcb --continue               # 恢复最近的会话
-pcb --resume                 # 选择历史会话恢复
+pcb -c                       # 恢复最近的会话
+pcb -r                       # 选择历史会话恢复
 ```
 
-子命令：`inspector` · `agent` · `plugin` · `mcp` —— 各自运行 `pcb <command> --help` 查看。
+裸位置消息与 `--send` 都会在启动时提交，区别在于消息怎么传进来。`--send`
+是 flag 形式，因此在 `-r <id>` 旁边不会歧义（那里的第一个位置参数会被当作 session ID），且可接管道：
+`echo "msg" | pcb --send -`。而裸写 `echo "msg" | pcb` 走的是 print 模式，没有 TUI。
 
-| 操作 | 命令 / 快捷键 |
+### Flag
+
+| Flag | 作用 |
 |---|---|
-| 模型 · thinking 级别 | `/models` · `Ctrl+T` |
-| 权限模式 | `Shift+Tab`（询问 · 自动接受 · 自动审查） |
-| 长任务 · 自我学习 | `/autopilot` · `/goal` · `/evolve` |
-| 全部 slash 命令 | `/help` |
-| 快捷键 | `Enter` 发送 · `Alt+Enter` 换行 · `Esc` 停止 · `Ctrl+O` 展开工具 · `Ctrl+C` 取消 · `Ctrl+D` 退出 |
+| `-p, --print <prompt>` | 非交互的 print 模式：输出回复后退出，可与管道 stdin 搭配（`echo "data" \| pcb -p "analyze"`）。与 `--send` 互斥 |
+| `-c, --continue` | 恢复最近的会话 |
+| `-r, --resume [id]` | 选择历史会话恢复，或直接恢复指定 `<id>` |
+| `--send <message>` | TUI 启动后自动提交该消息；`--send -` 从 stdin 读取 |
+| `--persona <name>` | 启动时激活指定 persona |
+| `--yolo` | 仅本次启动跳过权限检查 —— 不会持久化，下次启动回到默认的询问态 |
+| `--plugin-dir <path>` | 从指定目录加载插件 |
 
-[`docs/guides/getting-started.md`](docs/guides/getting-started.md)
+### 子命令
+
+| 命令 | 作用 |
+|---|---|
+| `pcb version [--json]` | 输出版本、构建时间、Go 版本与 commit |
+| `pcb update` | 检查并安装新版本 |
+| `pcb inspector` | 为当前项目的会话启动本地转录检查器。只读；默认绑定 `127.0.0.1` 的随机端口（`--addr` 固定端口，`--no-open` 不打开浏览器） |
+| `pcb agent run` | 无界面运行 agent：`--prompt`、`--name`、`--model`、`--max-steps` |
+| `pcb plugin` | `list` · `install <plugin>@<marketplace>` · `uninstall` · `enable` · `disable` · `validate` · `info`（多数支持 `-s/--scope user\|project\|local`） |
+| `pcb mcp` | `add` · `add-json` · `edit` · `list` · `get` · `remove`（通过 `-t/--transport` 选 stdio、http 或 sse） |
+
+任意子命令加 `--help` 查看完整 flag。
+
+### 快捷键
+
+| 按键 | 动作 |
+|---|---|
+| `Enter` | 发送消息 |
+| `Alt+Enter` · `Shift+Enter` · `Ctrl+J` | 插入换行 |
+| `Up` / `Down` | 翻阅输入历史（有排队消息时进入队列） |
+| `Esc` | 停止正在运行的回复 |
+| `Shift+Tab` | 切换运行模式（default → read-only → swarm） |
+| `Ctrl+T` | 切换 thinking 级别（none · low · medium · high · xhigh） |
+| `Alt+T` | 切换任务列表 |
+| `Ctrl+O` | 展开当前工具结果 |
+| `Ctrl+E` | 全部展开或折叠 |
+| `Ctrl+C` | 清空输入；停止回复；新建会话 —— 连按两次退出 |
+| `Ctrl+D` | 退出 |
+| `Ctrl+L` | 清空对话 |
+| `Ctrl+U` | 清空排队的消息 |
+| `Ctrl+V` · `Ctrl+Y` | 从剪贴板粘贴图片 |
+| `Tab` | 采纳输入框内的提示建议 |
+
+### Slash 命令
+
+在输入框里输入 `/` 即可看到实时列表（支持模糊匹配）。内置命令：
+
+| 命令 | 作用 |
+|---|---|
+| `/models` | 选择模型、管理 provider 连接 |
+| `/new` | 新建会话 —— 持久化并关闭当前会话 |
+| `/clear` | 清空对话历史 |
+| `/fork` | 将当前对话分叉为新会话 |
+| `/resume` | 恢复历史会话 |
+| `/name` | 设置或修改当前会话的名称 |
+| `/compact` | 压缩对话以减少上下文体积 |
+| `/persona`（别名 `/identity`） | 切换当前 persona |
+| `/tools` | 启用 / 禁用工具 |
+| `/skills` | 管理技能状态 |
+| `/agents` | 管理可用 agent |
+| `/mcp` | 管理 MCP 服务器 —— add、edit、remove、connect、list |
+| `/plugin` | 管理插件 —— list、install、marketplace、enable、disable、info |
+| `/reload-plugins` | 重新加载插件，刷新插件提供的技能、agent、MCP 与 hooks |
+| `/think` | 设置或循环切换 thinking 级别 |
+| `/tokenlimit` | 分别为主 agent 与子 agent 设置输入/输出 token 预算 |
+| `/search` | 选择联网搜索后端 |
+| `/config` | 配置外观与其他设置 |
+| `/init` | 创建 `AGENTS.md`（`--claude` 时创建 `CLAUDE.md`）与 rules |
+| `/memory` | 查看与编辑记忆文件，支持 `@import` |
+| `/loop` | 定时或一次性提示；管理定时任务 |
+| `/goal` | 立下目标，由 autopilot 一直推进到达成（`/goal <text>`、`/goal clear`） |
+| `/autopilot` | 配置 autopilot copilot —— steers、system prompt、mission |
+| `/evolve` | 配置自我学习（技能与记忆） |
+| `/refine` | 回顾轨迹，应用有证据支撑的改动到框架状态 —— prompt、记忆、技能、子 agent 规格 —— 并支持回滚 |
+| `/yolo` | 切换跳过权限（`/yolo`、`/yolo on\|off`） |
+| `/help` | 显示全部可用命令 |
+| `/quit` | 退出（`/exit` 同效） |
+
+除此之外，二进制内还携带一组提示工作流，调用时会展开为结构化指令：`/simplify`、`/plan`、`/graph`，
+以及知识图谱系列 `/kg-tutor`、`/kg-scope`、`/kg-schema`、`/kg-extract`、`/kg-relations`、
+`/kg-events`、`/kg-fuse`、`/kg-eval`、`/kg-rag`。
+
+`~/.pcb/commands/`、`.pcb/commands/` 或插件的 `commands/` 目录下的命令会加入同一列表，
+同名命令会覆盖内置命令。
+
+[`docs/guides/getting-started.md`](docs/guides/getting-started.md) · [slash 命令完整参考](docs/reference/slash-commands.md)
 
 ### 配置文件
 
@@ -217,36 +305,3 @@ plugins-local/      # 本地插件（git-ignored）
 - [Hooks](docs/packages/2-feature/hook.md) · [Permissions](docs/concepts/permission-model.md) · [Tasks](docs/packages/2-feature/task.md)
 - [Inspector](docs/packages/2-feature/inspector.md) —— 本地 Web UI，用于转录回放与调试
 - 每个包的设计文档见 [`docs/packages/`](docs/packages/)，从[包索引](docs/packages/index.md)开始
-
-## 相关项目
-
-- [Claude Code](https://claude.ai/code) —— Anthropic 的 AI 编程助手
-- [Aider](https://github.com/paul-gauthier/aider) —— 终端中的 AI 结对编程
-- [Continue](https://github.com/continuedev/continue) —— 开源 AI 编程助手
-
-## 社区
-
-两个入口 —— 国内用微信，海外用 Slack，欢迎入群一起讨论：
-
-<div align="center">
-<table>
-<tr>
-<td align="center" width="50%">
-  <img src="assets/wechat.jpg" alt="极客外传公众号二维码" width="200"><br>
-  <sub>关注公众号「极客外传」· 回复 <code>pcb</code> 或 <code>三</code> 入群</sub>
-</td>
-<td align="center" width="50%">
-  <img src="assets/slack.png" alt="Packboy Builder Slack 二维码" width="200"><br>
-  <sub>扫码或<a href="https://join.slack.com/t/sanaico/shared_invite/zt-3zvfr8v6f-dchFpvpufY7fKA7tG7lhIg">点击加入 Slack</a></sub>
-</td>
-</tr>
-</table>
-</div>
-
-## 贡献
-
-欢迎贡献！请阅读 [CONTRIBUTING.md](CONTRIBUTING.md) 中的指南。
-
-## 许可证
-
-Apache License 2.0 —— 详见 [LICENSE](LICENSE)。
