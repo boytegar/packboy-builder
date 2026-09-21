@@ -3,10 +3,18 @@
 All notable changes to Packboy Builder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [v1.23.12] - 2026-09-21
 
 ### Added
 - `--send` flag to submit a message as soon as the interactive TUI is up, without an Enter. `pcb --send "msg"` is the flag form of the positional `pcb "msg"`; it stays unambiguous next to `-r <id>` (where the first positional is read as a session ID) and supports `--send -` to submit piped stdin into the TUI — a path a bare `echo "msg" | pcb` cannot reach, since piped stdin without a flag selects print mode. `--send` is rejected alongside `-p`/`--print` (no TUI to submit into) or a positional message (which already submits on launch), so it can never queue two turns or an empty one.
+
+### Changed
+- Startup MCP connect no longer stops the running agent. `ensureAgentSession` already rebuilds on the MCP tools signature at the next turn start, so the eager stop only killed turns that were mid-flight when a server connected seconds after launch
+- Subagents inherit a read-only ceiling: a normal or explore parent forces every subagent request to explore mode, including named configs and explicit edit requests
+
+### Fixed
+- Long system notices and agent notices (e.g. `Agent error: …`) now wrap to the terminal width instead of overflowing the layout sideways
+- A message that reached a stopped agent is returned to the textarea with its images, and the phantom user row is dropped, instead of vanishing with only a debug-log line
 
 ## [v1.23.11] - 2026-09-17
 
