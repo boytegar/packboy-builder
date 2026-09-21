@@ -38,8 +38,6 @@ Three properties, and Packboy Builder refuses to trade any one of them for the o
 
 **Minimal overhead, not a minimal agent.**
 
-<sub>*The name — **Packboy Builder**, written **三** ("three") and drawn **☰**. From the Dao De Jing, 三生万物 — "three begets the ten-thousand things": one runtime that becomes any agent, running a three-step loop (reason → act → observe). The command stays `pcb`.*</sub>
-
 ## Installation
 
 **macOS / Linux**

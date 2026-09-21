@@ -36,8 +36,6 @@ Packboy Builder 是一个开源的终端 Agent 运行时：一个原生 Go 二�
 
 **小的是开销，不是 Agent 的能力。**
 
-<sub>*关于名字 —— **Packboy Builder**，即 **三**，符号取自 **☰**。语出《道德经》「三生万物」—— 一个运行时即可化身为任意 Agent，并以三步循环运转（推理 → 行动 → 观察）。命令仍是 `pcb`。*</sub>
-
 ## 安装
 
 **macOS / Linux**
