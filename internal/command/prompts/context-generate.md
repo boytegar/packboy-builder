@@ -310,6 +310,7 @@ Must include:
 |- explicit rule that agents must use subagents/agent swarm for exploration whenever the task includes repository discovery, searching, or non-trivial investigation
 |- explicit rule that exploration work must be delegated to subagents/agent swarm before a single-agent path is used, unless the task is trivially small and fully local
 |- explicit rule that agents must use test-driven development (TDD) whenever adding, editing, or deleting code to reduce regression risk and avoid avoidable errors
+|- explicit ExitSpecMode routing rule: for small or trivial changes, agents must implement directly and verify with tests; for medium, large, or risky changes (multi-file features, architectural decisions, irreversible operations), agents must call the `ExitSpecMode` tool with a reason block (covering problem, approach, trade-offs, and risks) followed by numbered implementation steps, then wait for user approval before implementing; agents must never use ExitSpecMode as a blanket gate on every task
 - explicit pre-execution rule that agents must read `./.agents/skills/` first so each execution follows available skills artifacts
 - explicit rule that agents must not run `git push` or any remote push action
 - explicit rule that agents must not work outside the repository/directory scope documented by `AGENTS.md`

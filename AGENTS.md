@@ -15,6 +15,7 @@ Read once at session start; do not re-read unless files changed or scope shifts.
 
 ## Operating rules
 - Evidence first; do not invent stack, commands, boundaries, or conventions.
+- ExitSpecMode routing: small/trivial changes → implement directly + test. Medium/large/risky changes (multi-file, architectural decisions, irreversible ops) → call `ExitSpecMode` with a reason block (problem, approach, trade-offs, risks) followed by numbered implementation steps → wait for approval → implement. Never use ExitSpecMode as a blanket gate on every task.
 - Large or parallelizable scope → swarm agents; choose agent count from dependency graph.
 - Repository discovery/search/non-trivial investigation → researcher subagent swarm before single-agent work, except trivially local work.
 - Use TDD for application logic changes: failing test → minimal implementation → relevant tests pass. Docs-only/mechanical edits do not require TDD.

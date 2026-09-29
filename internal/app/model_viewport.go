@@ -219,9 +219,13 @@ func (c *chatView) scrolledUp() bool {
 // syncSize pushes the current terminal size into the viewport and recomputes
 // the scroll bounds. It never resets follow or the user's scroll position.
 func (c *chatView) fullContent(live string) string {
+	blocks := c.renderedBlocks
+	if c.maxLines > 0 && len(blocks) > c.maxLines {
+		blocks = blocks[len(blocks)-c.maxLines:]
+	}
 	var sb strings.Builder
-	sb.Grow(len(c.renderedBlocks)*24 + len(live))
-	for _, block := range c.renderedBlocks {
+	sb.Grow(len(blocks)*24 + len(live))
+	for _, block := range blocks {
 		sb.WriteString(block)
 	}
 	sb.WriteString(live)

@@ -56,6 +56,9 @@ func (m *model) OnCompacted(info core.CompactInfo) tea.Cmd {
 	scrollbackCmds := m.commitAllMessages()
 
 	m.conv.Clear()
+	if m.chat != nil {
+		m.chat.resetCache()
+	}
 	m.env.ResetContextDisplay()
 	m.env.Compressions++
 	token := m.userInput.Provider.SetStatusMessage("compacted")

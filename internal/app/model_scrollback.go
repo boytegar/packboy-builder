@@ -129,7 +129,22 @@ func (m *model) FlushStreamingBlocks() []tea.Cmd {
 // renderSnapshotCmd renders the snapshot's completed blocks (glamour, off the UI
 // goroutine) and returns them as a flushResultMsg.
 func renderSnapshotCmd(snap flushSnapshot) tea.Cmd {
-	return func() tea.Msg {
+	return func() (msg tea.Msg) {
+		defer func() {
+			if r := recover(); r != nil {
+				// Glamour can panic on malformed mid-stream markdown (unclosed
+				// fences, broken links). Without recovery the goroutine dies
+				// silently, flush.rendering stays true forever, no more blocks
+				// commit, and the live tail grows without bound until the
+				// viewport chokes. Advance offsets so streaming continues.
+				msg = flushResultMsg{
+					msgID:                snap.msgID,
+					index:                snap.index,
+					thinkingCommittedLen: snap.thinkingEnd,
+					contentCommittedLen:  snap.contentEnd,
+				}
+			}
+		}()
 		// != "" just skips a slice absent this flush; the render helpers
 		// blank-check their input and we gate on a non-empty result.
 		var blocks []string
