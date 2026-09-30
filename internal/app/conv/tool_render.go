@@ -125,8 +125,10 @@ func RenderToolResultInline(data ToolResultData, mdRenderer *MDRenderer) string 
 			return renderNestedReadResultInline(data)
 		}
 		return renderGenericToolResultInline(data)
-	case tool.ToolAskUserQuestion:
+case tool.ToolAskUserQuestion:
 		return renderAskUserResultInline(data)
+	case tool.ToolExitSpecMode:
+		return renderExitSpecModeResultInline(data, mdRenderer)
 	}
 	if data.Nested {
 		return renderNestedGenericToolResultInline(data)
@@ -660,6 +662,53 @@ func renderAskUserResultInline(data ToolResultData) string {
 		sb.WriteString(toolResultStyle.Render(fmt.Sprintf("  %s  %s", icon, a)) + "\n")
 	}
 	return sb.String()
+}
+
+func renderExitSpecModeResultInline(data ToolResultData, mdRenderer *MDRenderer) string {
+	if data.IsError {
+		icon := toolResultIcon(true)
+		return errorStyle.Render(fmt.Sprintf("  %s  %s", icon, data.Content)) + "\n"
+	}
+
+	title, plan := parseExitSpecModeContent(data.ToolInput)
+	if plan == "" {
+		plan = data.Content
+	}
+	if title == "" {
+		title = "Implementation Plan"
+	}
+
+	var sb strings.Builder
+	sb.WriteString(toolResultStyle.Render("  📋") + "\n")
+
+	md := "# " + title + "\n\n" + plan
+	rendered := md
+	if mdRenderer != nil {
+		if out, err := mdRenderer.Render(md); err == nil {
+			rendered = strings.TrimSpace(out)
+		}
+	}
+	for line := range strings.SplitSeq(rendered, "\n") {
+		sb.WriteString(toolResultExpandedStyle.Render(agentContentIndent+line) + "\n")
+	}
+	return sb.String()
+}
+
+func parseExitSpecModeContent(toolInput string) (title, plan string) {
+	if toolInput == "" {
+		return "", ""
+	}
+	var params map[string]any
+	if err := json.Unmarshal([]byte(toolInput), &params); err != nil {
+		return "", ""
+	}
+	if t, ok := params["title"].(string); ok {
+		title = strings.TrimSpace(t)
+	}
+	if p, ok := params["plan"].(string); ok {
+		plan = strings.TrimSpace(p)
+	}
+	return title, plan
 }
 
 func renderSkillResultInline(data ToolResultData) string {

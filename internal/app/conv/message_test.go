@@ -965,6 +965,62 @@ func TestRenderToolResultInlineShowsEditSummary(t *testing.T) {
 	}
 }
 
+func TestRenderExitSpecModeResultInline(t *testing.T) {
+	mdRenderer := NewMDRenderer(80)
+	input := `{"plan":"1. Add case\n2. Write fn","title":"My Plan"}`
+
+	result := stripANSI(RenderToolResultInline(ToolResultData{
+		ToolName:  "ExitSpecMode",
+		ToolInput: input,
+		Content:   "Plan approved. Exiting spec mode — begin implementation now.",
+	}, mdRenderer))
+
+	if strings.Contains(result, "ExitSpecMode(") {
+		t.Fatalf("ExitSpecMode render should not contain tool name prefix, got %q", result)
+	}
+	if !strings.Contains(result, "My Plan") {
+		t.Fatalf("ExitSpecMode render should contain title, got %q", result)
+	}
+	if !strings.Contains(result, "1. Add case") {
+		t.Fatalf("ExitSpecMode render should contain full plan body, got %q", result)
+	}
+	if !strings.Contains(result, "2. Write fn") {
+		t.Fatalf("ExitSpecMode render should contain all plan lines, got %q", result)
+	}
+
+	errResult := stripANSI(RenderToolResultInline(ToolResultData{
+		ToolName: "ExitSpecMode",
+		Content:  "something broke",
+		IsError:  true,
+	}, mdRenderer))
+	if !strings.Contains(errResult, "something broke") {
+		t.Fatalf("ExitSpecMode error should show content, got %q", errResult)
+	}
+}
+
+func TestParseExitSpecModeContent(t *testing.T) {
+	tests := []struct {
+		name      string
+		input     string
+		wantTitle string
+		wantPlan  string
+	}{
+		{"valid", `{"plan":"do stuff","title":"T"}`, "T", "do stuff"},
+		{"no title", `{"plan":"do stuff"}`, "", "do stuff"},
+		{"empty", ``, "", ""},
+		{"bad json", `{invalid`, "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			gotTitle, gotPlan := parseExitSpecModeContent(tt.input)
+			if gotTitle != tt.wantTitle || gotPlan != tt.wantPlan {
+				t.Errorf("parseExitSpecModeContent(%q) = (%q, %q), want (%q, %q)",
+					tt.input, gotTitle, gotPlan, tt.wantTitle, tt.wantPlan)
+			}
+		})
+	}
+}
+
 func TestRenderToolCallsNestsBashResultUnderCommand(t *testing.T) {
 	call := core.ToolCall{ID: "bash-1", Name: "Bash", Input: `{"command":"git status"}`}
 	rendered := stripANSI(RenderToolCalls(ToolCallsParams{
