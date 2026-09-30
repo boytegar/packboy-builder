@@ -125,7 +125,7 @@ func RenderToolResultInline(data ToolResultData, mdRenderer *MDRenderer) string 
 			return renderNestedReadResultInline(data)
 		}
 		return renderGenericToolResultInline(data)
-case tool.ToolAskUserQuestion:
+	case tool.ToolAskUserQuestion:
 		return renderAskUserResultInline(data)
 	case tool.ToolExitSpecMode:
 		return renderExitSpecModeResultInline(data, mdRenderer)
