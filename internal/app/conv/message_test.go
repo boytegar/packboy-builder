@@ -438,6 +438,28 @@ func TestRenderQueuePreviewEditingShowsFocusBarAndKeys(t *testing.T) {
 	}
 }
 
+func TestRenderToolCallsShowsCompleteExitSpecModeInput(t *testing.T) {
+	params := ToolCallsParams{
+		ToolCalls: []core.ToolCall{{
+			ID:    "tc-exit-spec",
+			Name:  "ExitSpecMode",
+			Input: `{"title":"Complete Plan","plan":"1. First step\n2. Second step\n3. Final step"}`,
+		}},
+		ResultMap: map[string]ToolResultData{},
+		Width:     80,
+	}
+
+	rendered := stripANSI(RenderToolCalls(params))
+	for _, want := range []string{"Complete Plan", "1. First step", "2. Second step", "3. Final step"} {
+		if !strings.Contains(rendered, want) {
+			t.Fatalf("RenderToolCalls() = %q, want full ExitSpecMode input including %q", rendered, want)
+		}
+	}
+	if strings.Contains(rendered, "ExitSpecMode(") {
+		t.Fatalf("RenderToolCalls() = %q, should not show only the tool-call prefix", rendered)
+	}
+}
+
 func TestRenderToolCallsWrapsLongSingleLineBashCommandWithoutTruncating(t *testing.T) {
 	const width = 100
 	params := ToolCallsParams{

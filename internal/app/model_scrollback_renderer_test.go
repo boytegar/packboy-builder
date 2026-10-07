@@ -203,3 +203,44 @@ func renderLines(out string) string {
 func blockLine(i int) string {
 	return "row-" + strings.Repeat("x", i%9+1) + "\n"
 }
+
+func TestChatViewportTruncateNeverBlanksBuffer(t *testing.T) {
+	c := newTestChatView(40, 10)
+	c.maxLines = 50
+
+	// Create 60 lines with empty lines only near the very end.
+	var sb strings.Builder
+	for i := 0; i < 58; i++ {
+		sb.WriteString("non-empty-line\n")
+	}
+	sb.WriteString("\nfinal-line\n")
+
+	out := c.truncate(sb.String())
+	if strings.TrimSpace(out) == "" {
+		t.Fatalf("truncate resulted in empty/blank buffer")
+	}
+	lines := strings.Split(out, "\n")
+	if len(lines) > c.maxLines+1 {
+		t.Fatalf("truncate exceeded maxLines, got %d lines", len(lines))
+	}
+	if len(lines) < 40 {
+		t.Fatalf("truncate pruned excessively, got %d lines (expected ~50)", len(lines))
+	}
+}
+
+func TestChatViewportFullContentPrunesWholeBlocks(t *testing.T) {
+	c := newTestChatView(40, 10)
+	c.maxLines = 20
+
+	for i := 0; i < 10; i++ {
+		c.appendBlock("block-line-1\nblock-line-2\nblock-line-3\n")
+	}
+	out := c.fullContent("live-tail\n")
+	lines := strings.Split(out, "\n")
+	if len(lines) > 25 {
+		t.Fatalf("fullContent failed to prune whole blocks, got %d lines", len(lines))
+	}
+	if !strings.Contains(out, "live-tail") {
+		t.Fatalf("fullContent dropped live tail")
+	}
+}

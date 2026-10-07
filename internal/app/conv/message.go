@@ -645,13 +645,26 @@ func RenderToolCalls(params ToolCallsParams) string {
 			}
 			detail := runningRowDetail(tc, params)
 			var row string
-			if tc.Name == tool.ToolTaskGet && params.TaskOwnerMap != nil {
-				args := extractTaskGetDisplay(tc.Input, params.TaskOwnerMap)
-				row = renderToolLineWithIcon(fmt.Sprintf("%s(%s)", tc.Name, args), params.Width, icon) + "\n"
-			} else if tc.Name == tool.ToolBash {
+			switch tc.Name {
+			case tool.ToolExitSpecMode:
+				title, plan := parseExitSpecModeContent(tc.Input)
+				if title != "" {
+					row = renderToolLineWithIcon(title, params.Width, icon) + "\n"
+				}
+				if plan != "" {
+					for line := range strings.SplitSeq(plan, "\n") {
+						row += toolResultExpandedStyle.Render(agentContentIndent+line) + "\n"
+					}
+				}
+			case tool.ToolTaskGet:
+				if params.TaskOwnerMap != nil {
+					args := extractTaskGetDisplay(tc.Input, params.TaskOwnerMap)
+					row = renderToolLineWithIcon(fmt.Sprintf("%s(%s)", tc.Name, args), params.Width, icon) + "\n"
+				}
+			case tool.ToolBash:
 				row = renderBashToolCall(tc.Input, params.Width, icon, detail)
 				detail = ""
-			} else {
+			default:
 				args := extractToolArgs(tc.Input)
 				row = renderToolLineWithIcon(fmt.Sprintf("%s(%s)", tc.Name, args), params.Width, icon) + "\n"
 			}
