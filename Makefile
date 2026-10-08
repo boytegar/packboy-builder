@@ -10,6 +10,7 @@ LDFLAGS := -ldflags "-s -w -X main.version=$(VERSION) -X main.buildTime=$(BUILDT
 # Disable cgo so binaries are statically linked, with no glibc version
 # dependency that would break on older distros.
 export CGO_ENABLED := 0
+export GOTOOLCHAIN := auto
 GOFILES := $(shell find . -path './vendor' -prune -o -path './.git' -prune -o -name '*.go' -print)
 GOIMPORTS_VERSION := v0.43.0
 
