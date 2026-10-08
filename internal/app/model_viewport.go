@@ -220,8 +220,18 @@ func (c *chatView) scrolledUp() bool {
 // the scroll bounds. It never resets follow or the user's scroll position.
 func (c *chatView) fullContent(live string) string {
 	blocks := c.renderedBlocks
-	if c.maxLines > 0 && len(blocks) > c.maxLines {
-		blocks = blocks[len(blocks)-c.maxLines:]
+	if c.maxLines > 0 {
+		totalLines := strings.Count(live, "\n") + 1
+		startIdx := 0
+		for i := len(blocks) - 1; i >= 0; i-- {
+			linesInBlock := strings.Count(blocks[i], "\n")
+			if totalLines+linesInBlock > c.maxLines && i < len(blocks)-1 {
+				startIdx = i + 1
+				break
+			}
+			totalLines += linesInBlock
+		}
+		blocks = blocks[startIdx:]
 	}
 	var sb strings.Builder
 	sb.Grow(len(blocks)*24 + len(live))
@@ -285,8 +295,9 @@ func (c *chatView) ensureSynced(live string) {
 		c.scrollY = c.buf.YOffset() // read back the clamp
 		// Guard: the truncation may have swept the user's scroll position away.
 		// Clamp back into range so the next wheel notch doesn't jump.
-		if c.scrollY > c.buf.TotalLineCount()-c.buf.Height() {
-			c.scrollY = c.buf.TotalLineCount() - c.buf.Height()
+		maxScroll := max(0, c.buf.TotalLineCount()-c.buf.Height())
+		if c.scrollY > maxScroll {
+			c.scrollY = maxScroll
 			c.buf.SetYOffset(c.scrollY)
 		}
 	}
@@ -310,9 +321,9 @@ func (c *chatView) truncate(s string) string {
 	// block, i.e. following an empty line). If no clean boundary, cut raw.
 	excess := len(lines) - c.maxLines
 	cut := excess
-	for i := excess; i < len(lines); i++ {
+	limit := min(len(lines)-1, excess+15)
+	for i := excess; i <= limit; i++ {
 		if lines[i] == "" {
-			// Prefer cutting right after a blank line boundary.
 			cut = i + 1
 			break
 		}

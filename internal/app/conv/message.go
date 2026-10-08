@@ -645,13 +645,39 @@ func RenderToolCalls(params ToolCallsParams) string {
 			}
 			detail := runningRowDetail(tc, params)
 			var row string
-			if tc.Name == tool.ToolTaskGet && params.TaskOwnerMap != nil {
-				args := extractTaskGetDisplay(tc.Input, params.TaskOwnerMap)
-				row = renderToolLineWithIcon(fmt.Sprintf("%s(%s)", tc.Name, args), params.Width, icon) + "\n"
-			} else if tc.Name == tool.ToolBash {
+			switch tc.Name {
+			case tool.ToolExitSpecMode:
+				title, plan := parseExitSpecModeContent(tc.Input)
+				if title != "" {
+					row = renderToolLineWithIcon(title, params.Width, icon) + "\n"
+				}
+				if plan != "" {
+					renderedPlan := plan
+					if params.MDRenderer != nil {
+						if rendered, err := params.MDRenderer.Render(plan); err == nil {
+							renderedPlan = rendered
+						}
+					} else {
+						width := max(params.Width-4, 1)
+						var wrapped []string
+						for _, line := range strings.Split(plan, "\n") {
+							wrapped = append(wrapped, xansi.Wrap(line, width, " "))
+						}
+						renderedPlan = strings.Join(wrapped, "\n")
+					}
+					row += renderedPlan + "\n"
+				}
+			case tool.ToolTaskGet:
+				if params.TaskOwnerMap != nil {
+					args := extractTaskGetDisplay(tc.Input, params.TaskOwnerMap)
+					row = renderToolLineWithIcon(fmt.Sprintf("%s(%s)", tc.Name, args), params.Width, icon) + "\n"
+				}
+			case tool.ToolBash:
 				row = renderBashToolCall(tc.Input, params.Width, icon, detail)
 				detail = ""
-			} else {
+			case tool.ToolMultiEdit, tool.ToolMultiWrite:
+				row = renderToolLineWithIcon(fmt.Sprintf("%s(%d files)", tc.Name, multiFileToolFileCount(tc)), params.Width, icon) + "\n"
+			default:
 				args := extractToolArgs(tc.Input)
 				row = renderToolLineWithIcon(fmt.Sprintf("%s(%s)", tc.Name, args), params.Width, icon) + "\n"
 			}

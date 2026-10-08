@@ -65,5 +65,3 @@ jobs:
           git tag "$NEW_TAG"
           git push origin "$NEW_TAG"
           echo "Created tag $NEW_TAG → triggers release.yml"
-
-</content>

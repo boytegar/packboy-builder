@@ -115,6 +115,20 @@ func Test_extractIntField(t *testing.T) {
 	}
 }
 
+func Test_renderMultiFileToolCallShowsEachFile(t *testing.T) {
+	call := core.ToolCall{Name: "MultiEdit", Input: `{"edits":[{"file_path":"a.go"},{"file_path":"b.go"}]}`}
+	got := stripANSI(renderMultiFileToolCall(call, 80, "●"))
+	if !strings.Contains(got, "MultiEdit(a.go)") || !strings.Contains(got, "MultiEdit(b.go)") || strings.Contains(got, "MultiEdit()") {
+		t.Fatalf("MultiEdit rows = %q, want one row per file", got)
+	}
+
+	call = core.ToolCall{Name: "MultiWrite", Input: `{"files":[{"file_path":"x.txt"},{"file_path":"y.txt"}]}`}
+	got = stripANSI(renderMultiFileToolCall(call, 80, "●"))
+	if !strings.Contains(got, "MultiWrite(x.txt)") || !strings.Contains(got, "MultiWrite(y.txt)") {
+		t.Fatalf("MultiWrite rows = %q, want one row per file", got)
+	}
+}
+
 func Test_extractToolArgsPreservesFullCommand(t *testing.T) {
 	input := `{"command":"cd /Users/myan/Workspace/ideas/pcb && git describe --tags --abbrev=0 2>/dev/null"}`
 	got := extractToolArgs(input)
@@ -435,6 +449,51 @@ func TestRenderQueuePreviewEditingShowsFocusBarAndKeys(t *testing.T) {
 	}
 	if strings.Contains(rendered, "↑ edit") {
 		t.Fatalf("RenderQueuePreview() = %q, idle hint should be replaced while editing", rendered)
+	}
+}
+
+func TestRenderToolCallsShowsCompleteExitSpecModeInput(t *testing.T) {
+	t.Run("wraps plan to terminal width without leading indent", func(t *testing.T) {
+		const width = 40
+		longLine := strings.Repeat("readable words ", 12)
+		params := ToolCallsParams{
+			ToolCalls: []core.ToolCall{{
+				ID: "tc-exit-spec-width", Name: "ExitSpecMode",
+				Input: `{"title":"Plan","plan":"` + longLine + `"}`,
+			}},
+			ResultMap:  map[string]ToolResultData{},
+			Width:      width,
+			MDRenderer: NewMDRenderer(width),
+		}
+		result := stripANSI(RenderToolCalls(params))
+		for _, line := range strings.Split(result, "\n") {
+			if w := lipgloss.Width(line); w > width {
+				t.Errorf("rendered line width = %d, want <= %d: %q", w, width, line)
+			}
+		}
+		if strings.Contains(result, "\n        readable") {
+			t.Errorf("plan has unexpected left indent: %q", result)
+		}
+	})
+
+	params := ToolCallsParams{
+		ToolCalls: []core.ToolCall{{
+			ID:    "tc-exit-spec",
+			Name:  "ExitSpecMode",
+			Input: `{"title":"Complete Plan","plan":"1. First step\n2. Second step\n3. Final step"}`,
+		}},
+		ResultMap: map[string]ToolResultData{},
+		Width:     80,
+	}
+
+	rendered := stripANSI(RenderToolCalls(params))
+	for _, want := range []string{"Complete Plan", "1. First step", "2. Second step", "3. Final step"} {
+		if !strings.Contains(rendered, want) {
+			t.Fatalf("RenderToolCalls() = %q, want full ExitSpecMode input including %q", rendered, want)
+		}
+	}
+	if strings.Contains(rendered, "ExitSpecMode(") {
+		t.Fatalf("RenderToolCalls() = %q, should not show only the tool-call prefix", rendered)
 	}
 }
 
@@ -931,6 +990,28 @@ func Test_formatToolResultSizeUsesNoOutputForEmptyContent(t *testing.T) {
 	}
 }
 
+func Test_multiFileToolCallRendersSingleHeader(t *testing.T) {
+	for _, call := range []core.ToolCall{
+		{Name: "MultiEdit", Input: `{"edits":[{"file_path":"a.go"},{"file_path":"b.go"}]}`},
+		{Name: "MultiWrite", Input: `{"files":[{"file_path":"a.go"},{"file_path":"b.go"}]}`},
+	} {
+		got := stripANSI(RenderToolCalls(ToolCallsParams{ToolCalls: []core.ToolCall{call}, Width: 80}))
+		if strings.Count(got, call.Name+"(") != 1 || !strings.Contains(got, "2 files") {
+			t.Fatalf("%s calls = %q, want one header for 2 files", call.Name, got)
+		}
+	}
+}
+
+func TestRenderMultiWriteShowsPathsAndDiff(t *testing.T) {
+	details := toolresult.MultiFileChangeDetails{Files: []toolresult.FileChangeDetails{
+		{Path: "a.txt", AddedLines: 1, UnifiedDiff: "@@ -0,0 +1 @@\n+added"},
+	}}
+	got := stripANSI(RenderToolResultInline(ToolResultData{ToolName: "MultiWrite", Details: details, Nested: true, Width: 80}, nil))
+	if !strings.Contains(got, "a.txt") || !strings.Contains(got, "+ added") {
+		t.Fatalf("MultiWrite output = %q, want file path and added line", got)
+	}
+}
+
 func TestRenderToolResultInlineShowsEditSummary(t *testing.T) {
 	details := toolresult.FileChangeDetails{
 		Path:         "internal/app/view.go",
@@ -966,6 +1047,19 @@ func TestRenderToolResultInlineShowsEditSummary(t *testing.T) {
 }
 
 func TestRenderExitSpecModeResultInline(t *testing.T) {
+	t.Run("wraps long plan lines to renderer width", func(t *testing.T) {
+		const width = 40
+		longLine := strings.Repeat("readable words ", 12)
+		result := stripANSI(RenderToolResultInline(ToolResultData{
+			ToolName:  "ExitSpecMode",
+			ToolInput: `{"title":"Plan","plan":"` + longLine + `"}`,
+		}, NewMDRenderer(width)))
+		for _, line := range strings.Split(result, "\n") {
+			if got := lipgloss.Width(line); got > width {
+				t.Errorf("rendered line width = %d, want <= %d: %q", got, width, line)
+			}
+		}
+	})
 	mdRenderer := NewMDRenderer(80)
 	input := `{"plan":"1. Add case\n2. Write fn","title":"My Plan"}`
 

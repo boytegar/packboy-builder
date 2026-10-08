@@ -68,7 +68,7 @@ func (c *Client) streamResponses(ctx context.Context, opts llm.CompletionOptions
 			if msg.ToolResult != nil {
 				inputItems = append(inputItems, responses.ResponseInputItemUnionParam{
 					OfFunctionCallOutput: &responses.ResponseInputItemFunctionCallOutputParam{
-						CallID: msg.ToolResult.ToolCallID,
+						CallID: openai.Opt(msg.ToolResult.ToolCallID),
 						Output: responses.ResponseInputItemFunctionCallOutputOutputUnionParam{
 							OfString: openai.Opt(msg.ToolResult.Content),
 						},

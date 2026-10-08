@@ -56,9 +56,6 @@ func (m *model) OnCompacted(info core.CompactInfo) tea.Cmd {
 	scrollbackCmds := m.commitAllMessages()
 
 	m.conv.Clear()
-	if m.chat != nil {
-		m.chat.resetCache()
-	}
 	m.env.ResetContextDisplay()
 	m.env.Compressions++
 	token := m.userInput.Provider.SetStatusMessage("compacted")
@@ -106,8 +103,8 @@ func (m *model) OnCompacted(info core.CompactInfo) tea.Cmd {
 		}
 	}
 
-	scrollPart := tea.Sequence(append(scrollbackCmds, tea.ClearScreen)...)
-	return tea.Batch(scrollPart, m.ContinueOutbox(), kit.StatusTimer(3*time.Second, token))
+	cmds := append(scrollbackCmds, m.ContinueOutbox(), kit.StatusTimer(3*time.Second, token))
+	return tea.Batch(cmds...)
 }
 
 // OnCompactResult applies a manual /compact result. It does not reset the UI

@@ -24,21 +24,48 @@ func (m *model) applyToolSideEffects(toolName string, sideEffect any) {
 		if newCwd := kit.MapString(resp, "cwd"); newCwd != "" {
 			m.changeCwd(newCwd)
 		}
-	case "Write", "Edit":
-		if filePath := kit.MapString(resp, "filePath"); filePath != "" {
-			m.fireFileChanged(filePath, toolName)
-			m.reloadPersonasIfChanged(filePath)
-			m.reloadAgentsIfChanged(filePath)
-			if m.env.FileCache != nil {
-				m.env.FileCache.Touch(filePath)
+	case "Write", "Edit", "MultiEdit", "MultiWrite":
+		if files, ok := resp["files"].([]any); ok {
+			for _, file := range files {
+				fileData, ok := file.(map[string]any)
+				if !ok {
+					continue
+				}
+				m.applyFileWriteSideEffects(kit.MapString(fileData, "filePath"), toolName)
 			}
 		}
-	case "Read":
+		m.applyFileWriteSideEffects(kit.MapString(resp, "filePath"), toolName)
+	case "Read", "MultiRead":
 		if fileData, ok := resp["file"].(map[string]any); ok {
-			if filePath := kit.MapString(fileData, "filePath"); filePath != "" && m.env.FileCache != nil {
-				m.env.FileCache.Touch(filePath)
+			m.touchReadFile(kit.MapString(fileData, "filePath"))
+		}
+		if files, ok := resp["files"].([]any); ok {
+			for _, file := range files {
+				fileData, ok := file.(map[string]any)
+				if !ok {
+					continue
+				}
+				m.touchReadFile(kit.MapString(fileData, "filePath"))
 			}
 		}
+	}
+}
+
+func (m *model) applyFileWriteSideEffects(filePath, toolName string) {
+	if filePath == "" {
+		return
+	}
+	m.fireFileChanged(filePath, toolName)
+	m.reloadPersonasIfChanged(filePath)
+	m.reloadAgentsIfChanged(filePath)
+	if m.env.FileCache != nil {
+		m.env.FileCache.Touch(filePath)
+	}
+}
+
+func (m *model) touchReadFile(filePath string) {
+	if filePath != "" && m.env.FileCache != nil {
+		m.env.FileCache.Touch(filePath)
 	}
 }
 
