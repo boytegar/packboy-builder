@@ -21,7 +21,7 @@ func TestMultiReadReturnsSuccessesAndPerPathErrors(t *testing.T) {
 	if !result.Success {
 		t.Fatalf("MultiRead failed: %s", result.Error)
 	}
-	if !strings.Contains(result.Output, "present.txt") || !strings.Contains(result.Output, "hello") || !strings.Contains(result.Output, "missing.txt") || !strings.Contains(result.Output, "file not found") {
+	if !strings.Contains(result.Output, "Files:\n- present.txt\n- missing.txt") || !strings.Contains(result.Output, "present.txt") || !strings.Contains(result.Output, "hello") || !strings.Contains(result.Output, "missing.txt") || !strings.Contains(result.Output, "file not found") {
 		t.Fatalf("MultiRead output missing per-file result: %s", result.Output)
 	}
 }

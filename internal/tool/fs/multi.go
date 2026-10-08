@@ -34,6 +34,11 @@ func (t *MultiReadTool) Execute(ctx context.Context, params map[string]any, cwd 
 		return toolresult.NewErrorResult(t.Name(), fmt.Sprintf("file_paths must contain 1 to %d paths", maxBatchFiles))
 	}
 	var output strings.Builder
+	output.WriteString("Files:\n")
+	for _, path := range paths {
+		fmt.Fprintf(&output, "- %s\n", path)
+	}
+	output.WriteByte('\n')
 	files := make([]any, 0, len(paths))
 	allOK := true
 	for _, path := range paths {
