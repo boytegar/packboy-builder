@@ -3,6 +3,13 @@
 All notable changes to Packboy Builder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [v1.23.15] - 2026-10-08
+  
+    ### Changed
+    - Update dependencies to Go 1.26
+    - Clean up GitHub Actions workflow
+
+
 ## [v1.23.12] - 2026-09-21
 
 ### Added
