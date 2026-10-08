@@ -652,9 +652,20 @@ func RenderToolCalls(params ToolCallsParams) string {
 					row = renderToolLineWithIcon(title, params.Width, icon) + "\n"
 				}
 				if plan != "" {
-					for line := range strings.SplitSeq(plan, "\n") {
-						row += toolResultExpandedStyle.Render(agentContentIndent+line) + "\n"
+					renderedPlan := plan
+					if params.MDRenderer != nil {
+						if rendered, err := params.MDRenderer.Render(plan); err == nil {
+							renderedPlan = rendered
+						}
+					} else {
+						width := max(params.Width-4, 1)
+						var wrapped []string
+						for _, line := range strings.Split(plan, "\n") {
+							wrapped = append(wrapped, xansi.Wrap(line, width, " "))
+						}
+						renderedPlan = strings.Join(wrapped, "\n")
 					}
+					row += renderedPlan + "\n"
 				}
 			case tool.ToolTaskGet:
 				if params.TaskOwnerMap != nil {
@@ -665,7 +676,7 @@ func RenderToolCalls(params ToolCallsParams) string {
 				row = renderBashToolCall(tc.Input, params.Width, icon, detail)
 				detail = ""
 			case tool.ToolMultiEdit, tool.ToolMultiWrite:
-				row = renderMultiFileToolCall(tc, params.Width, icon)
+				row = renderToolLineWithIcon(fmt.Sprintf("%s(%d files)", tc.Name, multiFileToolFileCount(tc)), params.Width, icon) + "\n"
 			default:
 				args := extractToolArgs(tc.Input)
 				row = renderToolLineWithIcon(fmt.Sprintf("%s(%s)", tc.Name, args), params.Width, icon) + "\n"

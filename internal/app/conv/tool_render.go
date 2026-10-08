@@ -346,15 +346,20 @@ func formatBashFailureReason(reason string) string {
 }
 
 func renderNestedMultiFileChanges(details toolresult.MultiFileChangeDetails, width int) string {
+	if width <= 0 {
+		width = 80
+	}
 	var sb strings.Builder
 	for _, file := range details.Files {
 		sb.WriteString(renderNestedToolBodyLine(file.Path))
-		for _, added := range multiFileAddedLines(file.UnifiedDiff, maxInlineDiffLines) {
-			sb.WriteString(renderNestedToolBodyLine("+ " + added))
+		block, hidden := renderStoredFileDiffIndented(file.UnifiedDiff, width, maxInlineDiffLines, nestedBodyPrefix)
+		sb.WriteString(block)
+		if file.TruncatedDiffLines > 0 {
+			sb.WriteString(truncatedStyle.Render(fmt.Sprintf(nestedBodyPrefix+"… diff truncated (%d more lines)", file.TruncatedDiffLines)) + "\n")
+		} else if hidden > 0 {
+			sb.WriteString(truncatedStyle.Render(fmt.Sprintf(nestedBodyPrefix+"… diff hidden (%d more lines)", hidden)) + "\n")
 		}
-		if hidden := multiFileHiddenAddedLines(file.UnifiedDiff, maxInlineDiffLines); hidden > 0 {
-			sb.WriteString(truncatedStyle.Render(fmt.Sprintf(nestedBodyPrefix+"… %d added lines hidden", hidden)) + "\n")
-		}
+		sb.WriteString(renderNestedToolTrailer(fileChangeSummary(file), toolResultStyle))
 	}
 	return sb.String()
 }
@@ -395,7 +400,7 @@ func renderNestedFileChangeResultInline(data ToolResultData) string {
 		return sb.String()
 	}
 
-	if data.ToolName == tool.ToolMultiWrite {
+	if data.ToolName == tool.ToolMultiEdit || data.ToolName == tool.ToolMultiWrite {
 		if details, ok := data.Details.(toolresult.MultiFileChangeDetails); ok {
 			return renderNestedMultiFileChanges(details, width)
 		}
@@ -766,7 +771,7 @@ func renderExitSpecModeResultInline(data ToolResultData, mdRenderer *MDRenderer)
 	}
 
 	var sb strings.Builder
-	sb.WriteString(toolResultStyle.Render("  📋") + "\n")
+	sb.WriteString(toolResultStyle.Render("📋") + "\n")
 
 	md := "# " + title + "\n\n" + plan
 	rendered := md
@@ -774,9 +779,16 @@ func renderExitSpecModeResultInline(data ToolResultData, mdRenderer *MDRenderer)
 		if out, err := mdRenderer.Render(md); err == nil {
 			rendered = strings.TrimSpace(out)
 		}
+	} else {
+		width := max(data.Width-4, 1)
+		var wrapped []string
+		for _, line := range strings.Split(md, "\n") {
+			wrapped = append(wrapped, xansi.Wrap(line, width, " "))
+		}
+		rendered = strings.Join(wrapped, "\n")
 	}
 	for line := range strings.SplitSeq(rendered, "\n") {
-		sb.WriteString(toolResultExpandedStyle.Render(agentContentIndent+line) + "\n")
+		sb.WriteString(toolResultStyle.Render(line) + "\n")
 	}
 	return sb.String()
 }
@@ -1308,6 +1320,24 @@ func renderMultiFileToolCall(tc core.ToolCall, width int, icon string) string {
 		}
 	}
 	return sb.String()
+}
+
+func multiFileToolFileCount(tc core.ToolCall) int {
+	var params struct {
+		Edits []struct {
+			FilePath string `json:"file_path"`
+		} `json:"edits"`
+		Files []struct {
+			FilePath string `json:"file_path"`
+		} `json:"files"`
+	}
+	if json.Unmarshal([]byte(tc.Input), &params) != nil {
+		return 0
+	}
+	if tc.Name == tool.ToolMultiEdit {
+		return len(params.Edits)
+	}
+	return len(params.Files)
 }
 
 func renderToolLine(label string, width int) string {

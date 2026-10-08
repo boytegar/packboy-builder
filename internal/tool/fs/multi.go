@@ -152,13 +152,16 @@ func (t *MultiEditTool) ExecuteApproved(ctx context.Context, params map[string]a
 		recordFileWritten(f.path)
 	}
 	var output strings.Builder
+	details := toolresult.MultiFileChangeDetails{Files: make([]toolresult.FileChangeDetails, 0, len(files))}
 	hookFiles := make([]any, 0, len(files))
 	for _, f := range files {
 		d := perm.GenerateDiff(f.path, f.original, f.updated)
+		stored, truncated := perm.CapUnifiedDiff(d.UnifiedDiff, maxStoredDiffLines)
 		fmt.Fprintf(&output, "Edited %s (%d replacement(s), +%d -%d)\n", f.path, f.edits, d.AddedCount, d.RemovedCount)
+		details.Files = append(details.Files, toolresult.FileChangeDetails{Path: f.path, EditCount: f.edits, AddedLines: d.AddedCount, RemovedLines: d.RemovedCount, UnifiedDiff: stored, TruncatedDiffLines: truncated})
 		hookFiles = append(hookFiles, map[string]any{"filePath": f.path})
 	}
-	return toolresult.ToolResult{Success: true, Output: output.String(), HookResponse: map[string]any{"files": hookFiles}, Metadata: toolresult.ResultMetadata{Title: t.Name(), Icon: t.Icon(), Duration: time.Since(start)}}
+	return toolresult.ToolResult{Success: true, Output: output.String(), Details: details, HookResponse: map[string]any{"files": hookFiles}, Metadata: toolresult.ResultMetadata{Title: t.Name(), Icon: t.Icon(), Duration: time.Since(start)}}
 }
 func (t *MultiEditTool) Execute(ctx context.Context, params map[string]any, cwd string) toolresult.ToolResult {
 	return t.ExecuteApproved(ctx, params, cwd)
