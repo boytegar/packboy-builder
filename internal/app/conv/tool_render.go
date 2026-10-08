@@ -11,6 +11,7 @@ import (
 	xansi "github.com/charmbracelet/x/ansi"
 
 	"github.com/boytegar/packboy-builder/internal/app/kit"
+	"github.com/boytegar/packboy-builder/internal/core"
 	"github.com/boytegar/packboy-builder/internal/tool"
 	"github.com/boytegar/packboy-builder/internal/tool/toolresult"
 )
@@ -115,12 +116,12 @@ func RenderToolResultInline(data ToolResultData, mdRenderer *MDRenderer) string 
 		return renderSkillResultInline(data)
 	case tool.ToolAgent, tool.ToolSendMessage:
 		return renderTaskResultInline(data, mdRenderer)
-	case tool.ToolEdit, tool.ToolWrite:
+	case tool.ToolEdit, tool.ToolWrite, tool.ToolMultiEdit, tool.ToolMultiWrite:
 		if data.Nested {
 			return renderNestedFileChangeResultInline(data)
 		}
 		return renderFileChangeResultInline(data)
-	case tool.ToolRead:
+	case tool.ToolRead, tool.ToolMultiRead:
 		if data.Nested {
 			return renderNestedReadResultInline(data)
 		}
@@ -154,6 +155,11 @@ func renderNestedReadResultInline(data ToolResultData) string {
 
 	content := strings.TrimSuffix(data.Content, "\n")
 	var sb strings.Builder
+	if data.ToolName == tool.ToolMultiRead {
+		for _, path := range multiReadPaths(content) {
+			sb.WriteString(renderNestedToolBodyLine(path))
+		}
+	}
 	if data.Expanded {
 		sb.WriteString(renderNestedToolBody(content))
 	}
@@ -222,6 +228,18 @@ func renderNestedGenericToolResultInline(data ToolResultData) string {
 	}
 	sb.WriteString(renderNestedToolTrailer(formatToolResultSize(toolName, content), toolResultStyle))
 	return sb.String()
+}
+
+func multiReadPaths(content string) []string {
+	var paths []string
+	for line := range strings.SplitSeq(content, "\n") {
+		if path, ok := strings.CutPrefix(line, "--- "); ok {
+			if path, found := strings.CutSuffix(path, " ---"); found {
+				paths = append(paths, path)
+			}
+		}
+	}
+	return paths
 }
 
 func formatReadResultSummary(content string) string {
@@ -327,6 +345,43 @@ func formatBashFailureReason(reason string) string {
 	return reason
 }
 
+func renderNestedMultiFileChanges(details toolresult.MultiFileChangeDetails, width int) string {
+	var sb strings.Builder
+	for _, file := range details.Files {
+		sb.WriteString(renderNestedToolBodyLine(file.Path))
+		for _, added := range multiFileAddedLines(file.UnifiedDiff, maxInlineDiffLines) {
+			sb.WriteString(renderNestedToolBodyLine("+ " + added))
+		}
+		if hidden := multiFileHiddenAddedLines(file.UnifiedDiff, maxInlineDiffLines); hidden > 0 {
+			sb.WriteString(truncatedStyle.Render(fmt.Sprintf(nestedBodyPrefix+"… %d added lines hidden", hidden)) + "\n")
+		}
+	}
+	return sb.String()
+}
+
+func multiFileAddedLines(diff string, limit int) []string {
+	var added []string
+	for line := range strings.SplitSeq(diff, "\n") {
+		if strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++") {
+			added = append(added, strings.TrimPrefix(line, "+"))
+		}
+	}
+	if len(added) > limit {
+		return added[:limit]
+	}
+	return added
+}
+
+func multiFileHiddenAddedLines(diff string, limit int) int {
+	count := 0
+	for line := range strings.SplitSeq(diff, "\n") {
+		if strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++") {
+			count++
+		}
+	}
+	return max(0, count-limit)
+}
+
 func renderNestedFileChangeResultInline(data ToolResultData) string {
 	width := data.Width
 	if width <= 0 {
@@ -340,7 +395,15 @@ func renderNestedFileChangeResultInline(data ToolResultData) string {
 		return sb.String()
 	}
 
+	if data.ToolName == tool.ToolMultiWrite {
+		if details, ok := data.Details.(toolresult.MultiFileChangeDetails); ok {
+			return renderNestedMultiFileChanges(details, width)
+		}
+	}
 	if details, ok := data.Details.(toolresult.FileChangeDetails); ok {
+		if data.ToolName == tool.ToolMultiEdit {
+			sb.WriteString(renderMultiEditFilePath(data.ToolInput))
+		}
 		block, hidden := renderStoredFileDiffIndented(details.UnifiedDiff, width, maxInlineDiffLines, nestedBodyPrefix)
 		sb.WriteString(block)
 		if details.TruncatedDiffLines > 0 {
@@ -359,6 +422,30 @@ func renderNestedFileChangeResultInline(data ToolResultData) string {
 // renderFileChangeInputPreview shows the requested change when the edit did
 // not apply. It uses tool input rather than diagnostics so the user can compare
 // the intended replacement with the actual-file diagnostic below.
+func renderMultiEditFilePath(input string) string {
+	var params struct {
+		Edits []struct {
+			FilePath string `json:"file_path"`
+		} `json:"edits"`
+	}
+	if json.Unmarshal([]byte(input), &params) != nil {
+		return ""
+	}
+	var sb strings.Builder
+	seen := make(map[string]bool, len(params.Edits))
+	for _, edit := range params.Edits {
+		if edit.FilePath == "" {
+			continue
+		}
+		if _, exists := seen[edit.FilePath]; exists {
+			continue
+		}
+		seen[edit.FilePath] = true
+		sb.WriteString(renderNestedToolBodyLine(edit.FilePath))
+	}
+	return sb.String()
+}
+
 func renderFileChangeInputPreview(input, diagnostic string, width int) string {
 	var params struct {
 		OldString string `json:"old_string"`
@@ -1190,6 +1277,37 @@ func formatLineCountValue(lineCount int) string {
 		return "1 line"
 	}
 	return fmt.Sprintf("%d lines", lineCount)
+}
+
+func renderMultiFileToolCall(tc core.ToolCall, width int, icon string) string {
+	var params struct {
+		Edits []struct {
+			FilePath string `json:"file_path"`
+		} `json:"edits"`
+		Files []struct {
+			FilePath string `json:"file_path"`
+		} `json:"files"`
+	}
+	if json.Unmarshal([]byte(tc.Input), &params) != nil {
+		return renderToolLineWithIcon(tc.Name+"()", width, icon) + "\n"
+	}
+	paths := make([]string, 0, len(params.Edits)+len(params.Files))
+	if tc.Name == tool.ToolMultiEdit {
+		for _, edit := range params.Edits {
+			paths = append(paths, edit.FilePath)
+		}
+	} else {
+		for _, file := range params.Files {
+			paths = append(paths, file.FilePath)
+		}
+	}
+	var sb strings.Builder
+	for _, path := range paths {
+		if path != "" {
+			sb.WriteString(renderToolLineWithIcon(tc.Name+"("+tool.ElidePath(path)+")", width, icon) + "\n")
+		}
+	}
+	return sb.String()
 }
 
 func renderToolLine(label string, width int) string {

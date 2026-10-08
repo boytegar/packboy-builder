@@ -664,6 +664,8 @@ func RenderToolCalls(params ToolCallsParams) string {
 			case tool.ToolBash:
 				row = renderBashToolCall(tc.Input, params.Width, icon, detail)
 				detail = ""
+			case tool.ToolMultiEdit, tool.ToolMultiWrite:
+				row = renderMultiFileToolCall(tc, params.Width, icon)
 			default:
 				args := extractToolArgs(tc.Input)
 				row = renderToolLineWithIcon(fmt.Sprintf("%s(%s)", tc.Name, args), params.Width, icon) + "\n"

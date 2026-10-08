@@ -16,6 +16,10 @@ type FileChangeDetails struct {
 	TruncatedDiffLines int // diff lines dropped by the storage cap (0 = complete)
 }
 
+type MultiFileChangeDetails struct {
+	Files []FileChangeDetails
+}
+
 // BashDetails preserves failure metadata separately from the model-facing text.
 // The UI uses it to show the process error in the summary without counting or
 // repeating the appended "Error: ..." line as command output.

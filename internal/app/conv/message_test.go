@@ -115,6 +115,20 @@ func Test_extractIntField(t *testing.T) {
 	}
 }
 
+func Test_renderMultiFileToolCallShowsEachFile(t *testing.T) {
+	call := core.ToolCall{Name: "MultiEdit", Input: `{"edits":[{"file_path":"a.go"},{"file_path":"b.go"}]}`}
+	got := stripANSI(renderMultiFileToolCall(call, 80, "●"))
+	if !strings.Contains(got, "MultiEdit(a.go)") || !strings.Contains(got, "MultiEdit(b.go)") || strings.Contains(got, "MultiEdit()") {
+		t.Fatalf("MultiEdit rows = %q, want one row per file", got)
+	}
+
+	call = core.ToolCall{Name: "MultiWrite", Input: `{"files":[{"file_path":"x.txt"},{"file_path":"y.txt"}]}`}
+	got = stripANSI(renderMultiFileToolCall(call, 80, "●"))
+	if !strings.Contains(got, "MultiWrite(x.txt)") || !strings.Contains(got, "MultiWrite(y.txt)") {
+		t.Fatalf("MultiWrite rows = %q, want one row per file", got)
+	}
+}
+
 func Test_extractToolArgsPreservesFullCommand(t *testing.T) {
 	input := `{"command":"cd /Users/myan/Workspace/ideas/pcb && git describe --tags --abbrev=0 2>/dev/null"}`
 	got := extractToolArgs(input)
@@ -950,6 +964,16 @@ func TestRenderToolCallsUsesActivityUsageForAgentTokens(t *testing.T) {
 func Test_formatToolResultSizeUsesNoOutputForEmptyContent(t *testing.T) {
 	if got := formatToolResultSize("Bash", ""); got != "no output" {
 		t.Fatalf("formatToolResultSize() = %q, want %q", got, "no output")
+	}
+}
+
+func TestRenderMultiWriteShowsPathsAndDiff(t *testing.T) {
+	details := toolresult.MultiFileChangeDetails{Files: []toolresult.FileChangeDetails{
+		{Path: "a.txt", AddedLines: 1, UnifiedDiff: "@@ -0,0 +1 @@\n+added"},
+	}}
+	got := stripANSI(RenderToolResultInline(ToolResultData{ToolName: "MultiWrite", Details: details, Nested: true, Width: 80}, nil))
+	if !strings.Contains(got, "a.txt") || !strings.Contains(got, "+ added") {
+		t.Fatalf("MultiWrite output = %q, want file path and added line", got)
 	}
 }
 

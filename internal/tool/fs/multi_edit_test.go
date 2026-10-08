@@ -2,13 +2,43 @@ package fs
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/boytegar/packboy-builder/internal/tool/perm"
+	"github.com/boytegar/packboy-builder/internal/tool/toolresult"
 )
+
+func TestMultiWriteCreatesFilesAndRejectsSix(t *testing.T) {
+	cwd := t.TempDir()
+	files := []any{
+		map[string]any{"file_path": "one.txt", "content": "one\n"},
+		map[string]any{"file_path": "two.txt", "content": "two\n"},
+	}
+	result := (&MultiWriteTool{}).ExecuteApproved(context.Background(), map[string]any{"files": files}, cwd)
+	if !result.Success {
+		t.Fatalf("MultiWrite failed: %s", result.Error)
+	}
+	if _, ok := result.Details.(toolresult.MultiFileChangeDetails); !ok {
+		t.Fatalf("details type = %T, want MultiFileChangeDetails", result.Details)
+	}
+	for _, name := range []string{"one.txt", "two.txt"} {
+		if _, err := os.Stat(filepath.Join(cwd, name)); err != nil {
+			t.Fatalf("file %s not created: %v", name, err)
+		}
+	}
+	tooMany := make([]any, 6)
+	for i := range tooMany {
+		tooMany[i] = map[string]any{"file_path": filepath.Join(cwd, fmt.Sprintf("%d.txt", i)), "content": "x"}
+	}
+	result = (&MultiWriteTool{}).ExecuteApproved(context.Background(), map[string]any{"files": tooMany}, cwd)
+	if result.Success || !strings.Contains(result.Error, "5") {
+		t.Fatalf("expected max-5 validation error, got %+v", result)
+	}
+}
 
 func TestMultiEditAppliesDistinctMatchesFromOriginalContent(t *testing.T) {
 	cwd := t.TempDir()

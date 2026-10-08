@@ -4,13 +4,14 @@ import "github.com/boytegar/packboy-builder/internal/core"
 
 // Tool name constants used in runtime comparisons across the codebase.
 const (
-	ToolRead      = "Read"
-	ToolMultiRead = "MultiRead"
-	ToolWebFetch  = "WebFetch"
-	ToolWebSearch = "WebSearch"
-	ToolEdit      = "Edit"
-	ToolMultiEdit = "MultiEdit"
-	ToolWrite     = "Write"
+	ToolRead       = "Read"
+	ToolMultiRead  = "MultiRead"
+	ToolWebFetch   = "WebFetch"
+	ToolWebSearch  = "WebSearch"
+	ToolEdit       = "Edit"
+	ToolMultiEdit  = "MultiEdit"
+	ToolWrite      = "Write"
+	ToolMultiWrite = "MultiWrite"
 
 	ToolBash        = "Bash"
 	ToolAgent       = "Agent"
@@ -64,7 +65,7 @@ type SchemaOptions struct {
 // than skipped at runtime. TestBuiltinOrderCoversEveryRegisteredTool guards
 // the reverse: a registered tool must not be missing from this order.
 var builtinToolOrder = []string{
-	ToolMultiRead, ToolRead, ToolWebFetch, ToolWebSearch, ToolEdit, ToolMultiEdit, ToolWrite, ToolBash, ToolAskUserQuestion,
+	ToolMultiRead, ToolRead, ToolWebFetch, ToolWebSearch, ToolEdit, ToolMultiEdit, ToolWrite, ToolMultiWrite, ToolBash, ToolAskUserQuestion,
 	ToolExitSpecMode,
 	ToolSkill,
 	ToolLSP,

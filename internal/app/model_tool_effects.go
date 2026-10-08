@@ -24,7 +24,7 @@ func (m *model) applyToolSideEffects(toolName string, sideEffect any) {
 		if newCwd := kit.MapString(resp, "cwd"); newCwd != "" {
 			m.changeCwd(newCwd)
 		}
-	case "Write", "Edit", "MultiEdit":
+	case "Write", "Edit", "MultiEdit", "MultiWrite":
 		if files, ok := resp["files"].([]any); ok {
 			for _, file := range files {
 				fileData, ok := file.(map[string]any)
