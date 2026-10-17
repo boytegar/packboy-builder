@@ -207,9 +207,7 @@ Type `/` in the input box for the live list with fuzzy matching. The built-ins:
 | `/quit` | Exit (`/exit` also works) |
 
 Alongside those, the binary ships prompt workflows that expand into a structured instruction
-when you invoke them: `/simplify`, `/plan`, `/graph`, and the knowledge-graph series
-`/kg-tutor`, `/kg-scope`, `/kg-schema`, `/kg-extract`, `/kg-relations`, `/kg-events`,
-`/kg-fuse`, `/kg-eval`, `/kg-rag`.
+when you invoke them: `/simplify`, `/plan`, `/graph`.
 
 Anything under `~/.pcb/commands/`, `.pcb/commands/`, or a plugin's `commands/` directory joins
 the same list, and same-named commands override the built-ins.

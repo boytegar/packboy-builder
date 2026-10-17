@@ -203,9 +203,7 @@ pcb -r                       # 选择历史会话恢复
 | `/help` | 显示全部可用命令 |
 | `/quit` | 退出（`/exit` 同效） |
 
-除此之外，二进制内还携带一组提示工作流，调用时会展开为结构化指令：`/simplify`、`/plan`、`/graph`，
-以及知识图谱系列 `/kg-tutor`、`/kg-scope`、`/kg-schema`、`/kg-extract`、`/kg-relations`、
-`/kg-events`、`/kg-fuse`、`/kg-eval`、`/kg-rag`。
+除此之外，二进制内还携带一组提示工作流，调用时会展开为结构化指令：`/simplify`、`/plan`、`/graph`。
 
 `~/.pcb/commands/`、`.pcb/commands/` 或插件的 `commands/` 目录下的命令会加入同一列表，
 同名命令会覆盖内置命令。

@@ -230,3 +230,44 @@ func TestEditPreservesBomAndCrlf(t *testing.T) {
 		}
 	}
 }
+
+func TestWriteTool_SecretGuard_Blocks(t *testing.T) {
+	tmpDir := t.TempDir()
+	filePath := filepath.Join(tmpDir, "secret.env")
+	wt := &WriteTool{}
+
+	res := wt.ExecuteApproved(context.Background(), map[string]any{
+		"file_path": filePath,
+		"content":   "AWS_SECRET=AKIAIOSFODNN7EXAMPLE\n",
+	}, tmpDir)
+
+	if res.Success {
+		t.Fatal("expected Write to be blocked by SecretGuard, but it succeeded")
+	}
+	if !strings.Contains(res.Error, "BLOCKED by SecretGuard") {
+		t.Fatalf("expected error to mention SecretGuard, got: %s", res.Error)
+	}
+}
+
+func TestEditTool_SecretGuard_Blocks(t *testing.T) {
+	tmpDir := t.TempDir()
+	filePath := filepath.Join(tmpDir, "app.env")
+	if err := os.WriteFile(filePath, []byte("API_KEY=dummy\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	readForEdit(t, filePath, tmpDir)
+	ed := &EditTool{}
+	res := ed.ExecuteApproved(context.Background(), map[string]any{
+		"file_path":  filePath,
+		"old_string": "API_KEY=dummy",
+		"new_string": "API_KEY=sk-proj-1234567890abcdef1234567890",
+	}, tmpDir)
+
+	if res.Success {
+		t.Fatal("expected Edit to be blocked by SecretGuard, but it succeeded")
+	}
+	if !strings.Contains(res.Error, "BLOCKED by SecretGuard") {
+		t.Fatalf("expected error to mention SecretGuard, got: %s", res.Error)
+	}
+}

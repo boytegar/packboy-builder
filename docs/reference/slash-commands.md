@@ -55,16 +55,7 @@ structured instruction instead of running a local UI action. They surface in `/h
 |---------|----------|
 | `/simplify` | Review the changed code with 4 parallel cleanup agents (reuse, simplification, efficiency, altitude), then apply the fixes |
 | `/plan` | Plan a feature/change — gather knowledge to ≥90% confidence, ask clarifying questions if below threshold, then write a grounded plan to `notes/active/` |
-| `/graph` | Graph engineering entry point — knowledge graphs (ontology, extraction, fusion, GraphRAG) + task graphs (diamond, stop rule, human gate). Routes to the `/kg-*` workflows |
-| `/kg-tutor` | Learn the 9-stage knowledge graph pipeline interactively |
-| `/kg-scope` | Model a domain before writing code — entity types, relation types, competency questions |
-| `/kg-schema` | Turn a scope draft into a real ontology — class hierarchy, domain/range, Turtle serialization |
-| `/kg-extract` | Design the extraction pipeline — source routing, chunking, failure modes, hand-check protocol |
-| `/kg-relations` | Typed triple extraction with provenance — prompt, distant-supervision baseline, rejection rules |
-| `/kg-events` | Model events as first-class nodes — trigger, arguments, time anchor, causal/temporal edges |
-| `/kg-fuse` | Entity resolution — blocking, match function, review band, reversible merge policy |
-| `/kg-eval` | Skeptical review — precision/recall at triple level, test-set leakage, link-prediction filtering |
-| `/kg-rag` | Wire the graph into an agent — retrieval strategy per question type, vector baseline, 30-question eval set |
+| `/graph` | Graph engineering entry point — knowledge graphs (ontology, extraction, fusion, GraphRAG) + task graphs (diamond, stop rule, human gate) |
 
 ## Custom commands
 

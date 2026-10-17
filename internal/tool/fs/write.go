@@ -2,12 +2,14 @@ package fs
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
 	"time"
 
 	"github.com/boytegar/packboy-builder/internal/lsp"
+	"github.com/boytegar/packboy-builder/internal/secret"
 	"github.com/boytegar/packboy-builder/internal/tool"
 	"github.com/boytegar/packboy-builder/internal/tool/perm"
 	"github.com/boytegar/packboy-builder/internal/tool/toolresult"
@@ -40,6 +42,10 @@ func (t *WriteTool) PreparePermission(ctx context.Context, params map[string]any
 	content, ok := params["content"].(string)
 	if !ok {
 		return nil, &tool.ToolError{Message: "content is required"}
+	}
+
+	if match, detected := secret.CheckContentForSecrets(content); detected {
+		return nil, &tool.ToolError{Message: fmt.Sprintf("BLOCKED by SecretGuard: detected potential secret (%s: %s) on line %d. Refusing to write to prevent credential leak.", match.Rule, match.Masked, match.Line)}
 	}
 
 	// Resolve relative path
@@ -98,6 +104,10 @@ func (t *WriteTool) ExecuteApproved(ctx context.Context, params map[string]any, 
 		return toolresult.NewErrorResult(t.Name(), err.Error())
 	}
 	content, _ := params["content"].(string)
+
+	if match, detected := secret.CheckContentForSecrets(content); detected {
+		return toolresult.NewErrorResult(t.Name(), fmt.Sprintf("BLOCKED by SecretGuard: detected potential secret (%s: %s) on line %d. Refusing to write to prevent credential leak.", match.Rule, match.Masked, match.Line))
+	}
 
 	// Resolve relative path
 	if !filepath.IsAbs(filePath) {

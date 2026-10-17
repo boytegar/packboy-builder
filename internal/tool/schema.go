@@ -29,6 +29,12 @@ const (
 	ToolEvolve = "Evolve"
 	ToolLSP    = "LSP"
 	ToolGraph  = "Graph"
+
+	ToolSecretScan = "SecretScan"
+	ToolProcess    = "Process"
+	ToolASTEdit    = "ASTEdit"
+	ToolEval       = "Eval"
+	ToolBrowser    = "Browser"
 )
 
 // IsAgentToolName reports whether the tool name represents an agent-like worker tool.
@@ -69,10 +75,15 @@ var builtinToolOrder = []string{
 	ToolExitSpecMode,
 	ToolSkill,
 	ToolLSP,
+	ToolASTEdit,
 	ToolAgent, ToolAgentStop, ToolSendMessage,
 	ToolTaskCreate, ToolTaskGet, ToolTaskUpdate,
 	ToolCron,
 	ToolGraph,
+	ToolSecretScan,
+	ToolProcess,
+	ToolEval,
+	ToolBrowser,
 }
 
 // GetToolSchemas returns core.ToolSchema definitions for all registered tools

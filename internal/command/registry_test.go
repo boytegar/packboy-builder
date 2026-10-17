@@ -59,8 +59,7 @@ func TestGetMatchingCommands_IncludesDynamicProviders(t *testing.T) {
 	}))
 
 	matches := Default().GetMatching("sea")
-	// Find the dynamic "search" command among matches (builtin prompt commands
-	// like kg-schema may also fuzzy-match "sea" as a subsequence).
+	// Find the dynamic "search" command among matches.
 	var foundSearch bool
 	for _, m := range matches {
 		if m.Name == "search" {
@@ -372,5 +371,14 @@ func TestPluginCommandScope(t *testing.T) {
 	}
 	if pc.Scope != scopeProjectPlugin {
 		t.Errorf("scope = %d, want %d (scopeProjectPlugin for IsProject=true)", pc.Scope, scopeProjectPlugin)
+	}
+}
+
+func TestBuiltinPromptCommands_NoKGCommands(t *testing.T) {
+	cmds := builtinPromptCommands()
+	for _, c := range cmds {
+		if len(c.Name) >= 3 && c.Name[:3] == "kg-" {
+			t.Errorf("unexpected kg- command in builtinPromptCommands: %s", c.Name)
+		}
 	}
 }

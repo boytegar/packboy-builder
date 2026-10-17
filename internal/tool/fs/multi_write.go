@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/boytegar/packboy-builder/internal/core"
+	"github.com/boytegar/packboy-builder/internal/secret"
 	"github.com/boytegar/packboy-builder/internal/tool"
 	"github.com/boytegar/packboy-builder/internal/tool/perm"
 	"github.com/boytegar/packboy-builder/internal/tool/toolresult"
@@ -75,6 +76,9 @@ func (t *MultiWriteTool) validate(params map[string]any, cwd string) ([]writeSna
 			}
 			original = string(b)
 			mode = info.Mode()
+		}
+		if match, detected := secret.CheckContentForSecrets(content); detected {
+			return nil, fmt.Errorf("BLOCKED by SecretGuard: detected potential secret (%s: %s) in %s on line %d", match.Rule, match.Masked, p, match.Line)
 		}
 		files = append(files, writeSnapshot{path: p, original: original, content: content, mode: mode, isNew: isNew})
 	}

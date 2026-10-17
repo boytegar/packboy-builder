@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/boytegar/packboy-builder/internal/lsp"
+	"github.com/boytegar/packboy-builder/internal/secret"
 	"github.com/boytegar/packboy-builder/internal/tool"
 	"github.com/boytegar/packboy-builder/internal/tool/perm"
 	"github.com/boytegar/packboy-builder/internal/tool/toolresult"
@@ -60,6 +61,10 @@ func (t *EditTool) PreparePermission(ctx context.Context, params map[string]any,
 		return nil, &tool.ToolError{Message: err.Error()}
 	}
 
+	if match, detected := secret.CheckContentForSecrets(newContent); detected {
+		return nil, &tool.ToolError{Message: fmt.Sprintf("BLOCKED by SecretGuard: detected potential secret (%s: %s) on line %d. Refusing to edit to prevent credential leak.", match.Rule, match.Masked, match.Line)}
+	}
+
 	return &perm.PermissionRequest{
 		ID:          tool.GenerateRequestID(),
 		ToolName:    t.Name(),
@@ -97,6 +102,10 @@ func (t *EditTool) ExecuteApproved(ctx context.Context, params map[string]any, c
 				fmt.Sprintf("%s changed on disk after it was last read, and against its current content: %s. Read the file again", filePath, err.Error()))
 		}
 		return toolresult.NewErrorResult(t.Name(), err.Error())
+	}
+
+	if match, detected := secret.CheckContentForSecrets(newContent); detected {
+		return toolresult.NewErrorResult(t.Name(), fmt.Sprintf("BLOCKED by SecretGuard: detected potential secret (%s: %s) on line %d. Refusing to edit to prevent credential leak.", match.Rule, match.Masked, match.Line))
 	}
 
 	mode := os.FileMode(0o644)
