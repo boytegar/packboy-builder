@@ -3,6 +3,17 @@
 All notable changes to Packboy Builder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [v1.23.16] - 2026-10-18
+
+### Added
+- `SearchKnowledge` tool (`search_knowledge` alias): search skills and knowledge base across registry and filesystem (`.pcb/skills`, `.agents/skills`)
+- `VisionAnalyze` tool (`vision_analyze` alias): inspect and analyze image files (PNG, JPEG, GIF, WebP) with optional custom questions via vision LLM
+- `Patch` tool (`patch` alias): targeted single-match string replacement with unified diff output and LSP diagnostics
+- `Cronjob` compatibility alias (`cronjob`): support `schedule`/`cancel`/`list` actions with duration intervals (`30m`, `1h`) and cron expressions
+
+### Changed
+- Scope project session and task storage per-project (`<cwd>/.pcb/sessions` and `<cwd>/.pcb/tasks`) instead of global `~/.pcb` directory
+
 ## [v1.23.15] - 2026-10-08
   
     ### Changed

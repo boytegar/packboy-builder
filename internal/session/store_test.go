@@ -1,6 +1,8 @@
 package session
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/boytegar/packboy-builder/internal/core"
@@ -119,5 +121,23 @@ func TestStoreListPreservesCustomTitle(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("expected title %q in listing, got: %+v", "Session From Listing", list)
+	}
+}
+
+func TestStoreUsesProjectRootSessions(t *testing.T) {
+	tmpDir := t.TempDir()
+	store, err := NewStore(tmpDir)
+	if err != nil {
+		t.Fatalf("NewStore(): %v", err)
+	}
+
+	expectedDir := filepath.Join(tmpDir, ".pcb", "sessions")
+	if store.projectDir != expectedDir {
+		t.Fatalf("store.projectDir = %q, want %q", store.projectDir, expectedDir)
+	}
+
+	txDir := filepath.Join(expectedDir, "transcripts")
+	if info, err := os.Stat(txDir); err != nil || !info.IsDir() {
+		t.Fatalf("expected transcripts dir at %q", txDir)
 	}
 }

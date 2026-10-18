@@ -1,6 +1,7 @@
 package app
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/boytegar/packboy-builder/internal/agent"
@@ -8,6 +9,7 @@ import (
 	"github.com/boytegar/packboy-builder/internal/hook"
 	"github.com/boytegar/packboy-builder/internal/session"
 	"github.com/boytegar/packboy-builder/internal/setting"
+	"github.com/boytegar/packboy-builder/internal/task"
 	"github.com/boytegar/packboy-builder/internal/todo"
 )
 
@@ -67,5 +69,23 @@ func TestApplyNewSessionBlanksIdentityAndReArmsSplash(t *testing.T) {
 	}
 	if !m.chat.dirty {
 		t.Fatal("viewport not marked dirty after /new — the next frame would skip the redraw")
+	}
+}
+
+func TestInitTaskStorageUsesProjectRoot(t *testing.T) {
+	tmpDir := t.TempDir()
+	m := &model{
+		env: env{CWD: tmpDir},
+		services: services{
+			Tracker: todo.NewStore(),
+			Task:    task.Default(),
+		},
+	}
+
+	m.initTaskStorage("test-session-456")
+
+	expectedDir := filepath.Join(tmpDir, ".pcb", "tasks", "test-session-456")
+	if got := m.services.Tracker.GetStorageDir(); got != expectedDir {
+		t.Fatalf("tracker storage dir = %q, want %q", got, expectedDir)
 	}
 }

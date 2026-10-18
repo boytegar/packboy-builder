@@ -305,7 +305,11 @@ func renderScrollbackLines(lines []uv.Line) string {
 	if len(lines) == 0 {
 		return ""
 	}
-	if rendered := uv.Lines(lines).Render(); rendered != "" {
+	var parts []string
+	for _, line := range lines {
+		parts = append(parts, strings.TrimRight(line.Render(), " "))
+	}
+	if rendered := strings.Join(parts, "\n"); rendered != "" {
 		return rendered
 	}
 	// insertAbove ignores an empty string. A reset sequence represents one

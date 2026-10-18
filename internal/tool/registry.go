@@ -95,6 +95,11 @@ func Register(tool Tool) {
 	defaultRegistry.Register(tool)
 }
 
+// RegisterAlias adds an alias to the default registry.
+func RegisterAlias(alias string, tool Tool) {
+	defaultRegistry.RegisterAlias(alias, tool)
+}
+
 // Unregister removes a tool from the default registry. Intended for test cleanup.
 func Unregister(name string) {
 	defaultRegistry.Unregister(name)

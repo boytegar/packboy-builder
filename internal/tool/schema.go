@@ -35,6 +35,10 @@ const (
 	ToolASTEdit    = "ASTEdit"
 	ToolEval       = "Eval"
 	ToolBrowser    = "Browser"
+
+	ToolPatch           = "Patch"
+	ToolSearchKnowledge = "SearchKnowledge"
+	ToolVisionAnalyze   = "VisionAnalyze"
 )
 
 // IsAgentToolName reports whether the tool name represents an agent-like worker tool.
@@ -71,9 +75,10 @@ type SchemaOptions struct {
 // than skipped at runtime. TestBuiltinOrderCoversEveryRegisteredTool guards
 // the reverse: a registered tool must not be missing from this order.
 var builtinToolOrder = []string{
-	ToolMultiRead, ToolRead, ToolWebFetch, ToolWebSearch, ToolEdit, ToolMultiEdit, ToolWrite, ToolMultiWrite, ToolBash, ToolAskUserQuestion,
+	ToolMultiRead, ToolRead, ToolWebFetch, ToolWebSearch, ToolEdit, ToolMultiEdit, ToolPatch, ToolWrite, ToolMultiWrite, ToolBash, ToolAskUserQuestion,
 	ToolExitSpecMode,
 	ToolSkill,
+	ToolSearchKnowledge,
 	ToolLSP,
 	ToolASTEdit,
 	ToolAgent, ToolAgentStop, ToolSendMessage,
@@ -84,6 +89,7 @@ var builtinToolOrder = []string{
 	ToolProcess,
 	ToolEval,
 	ToolBrowser,
+	ToolVisionAnalyze,
 }
 
 // GetToolSchemas returns core.ToolSchema definitions for all registered tools
