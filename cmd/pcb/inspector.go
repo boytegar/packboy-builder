@@ -36,7 +36,7 @@ var inspectorCmd = &cobra.Command{
 	Use:   "inspector",
 	Short: "Open the local inspector for this project's sessions",
 	Long: `Launch a localhost web server that visualizes session transcripts
-recorded under ~/.pcb/projects/<encoded-cwd>/transcripts/. The inspector
+recorded under .pcb/sessions/transcripts/. The inspector
 is read-only and runs until Ctrl-C.
 
 By default the server binds 127.0.0.1 on a random port and opens the page
@@ -91,12 +91,20 @@ in your default browser. Use --no-open to skip the browser launch and
 	},
 }
 
-// projectDirFor returns ~/.pcb/projects/<encoded-cwd>. Mirrors
-// session.encodePath without importing internals.
+// projectDirFor returns the project's session transcripts directory.
+// Checks <cwd>/.pcb/sessions first, falling back to legacy ~/.pcb/projects/<encoded-cwd>.
 func projectDirFor(cwd string) string {
+	local := filepath.Join(confdir.Dir(cwd), "sessions")
+	if _, err := os.Stat(filepath.Join(local, "transcripts")); err == nil {
+		return local
+	}
 	home, _ := os.UserHomeDir()
 	encoded := session.EncodePath(cwd)
-	return filepath.Join(confdir.Dir(home), "projects", encoded)
+	legacy := filepath.Join(confdir.Dir(home), "projects", encoded)
+	if _, err := os.Stat(filepath.Join(legacy, "transcripts")); err == nil {
+		return legacy
+	}
+	return local
 }
 
 // requireLoopback rejects any bind address whose host isn't 127.0.0.1/::1.

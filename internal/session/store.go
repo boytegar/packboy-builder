@@ -50,15 +50,40 @@ type Snapshot struct {
 }
 
 func NewStore(cwd string) (*Store, error) {
-	homeDir, err := os.UserHomeDir()
-	if err != nil {
-		return nil, fmt.Errorf("failed to get home directory: %w", err)
+	if cwd == "" {
+		cwd = "."
 	}
 
 	projectID := encodePath(cwd)
-	projectDir := filepath.Join(confdir.Dir(homeDir), "projects", projectID)
+	projectDir := filepath.Join(confdir.Dir(cwd), "sessions")
 	if err := os.MkdirAll(projectDir, 0o755); err != nil {
-		return nil, fmt.Errorf("failed to create project directory: %w", err)
+		return nil, fmt.Errorf("failed to create session directory: %w", err)
+	}
+
+	// Migrate legacy transcripts from ~/.pcb/projects/<projectID> if present and new store is empty.
+	if homeDir, err := os.UserHomeDir(); err == nil {
+		legacyDir := filepath.Join(confdir.Dir(homeDir), "projects", projectID)
+		legacyTxDir := filepath.Join(legacyDir, "transcripts")
+		newTxDir := filepath.Join(projectDir, "transcripts")
+		if entries, err := os.ReadDir(legacyTxDir); err == nil && len(entries) > 0 {
+			if _, err := os.Stat(newTxDir); os.IsNotExist(err) {
+				_ = os.MkdirAll(newTxDir, 0o755)
+			}
+			if newEntries, err := os.ReadDir(newTxDir); err == nil && len(newEntries) == 0 {
+				for _, e := range entries {
+					src := filepath.Join(legacyTxDir, e.Name())
+					dst := filepath.Join(newTxDir, e.Name())
+					if data, err := os.ReadFile(src); err == nil {
+						_ = os.WriteFile(dst, data, 0o644)
+					}
+				}
+				legacyIdx := filepath.Join(legacyDir, "transcripts-index.json")
+				newIdx := filepath.Join(projectDir, "transcripts-index.json")
+				if data, err := os.ReadFile(legacyIdx); err == nil {
+					_ = os.WriteFile(newIdx, data, 0o644)
+				}
+			}
+		}
 	}
 
 	txStore, err := transcript.NewFileStore(projectDir, projectID)

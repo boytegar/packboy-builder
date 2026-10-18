@@ -30,6 +30,7 @@ import (
 	"github.com/boytegar/packboy-builder/internal/subagent"
 	"github.com/boytegar/packboy-builder/internal/tool"
 	"github.com/boytegar/packboy-builder/internal/tool/perm"
+	"github.com/boytegar/packboy-builder/internal/tool/vision"
 )
 
 // ============================================================
@@ -791,6 +792,31 @@ func (m *model) ReconfigureAgentTool() {
 			}
 		}
 	}
+
+	type visionSetter interface{ SetAnalyzer(vision.Analyzer) }
+	if t, ok := m.services.Tool.Get(tool.ToolVisionAnalyze); ok {
+		if setter, ok := t.(visionSetter); ok {
+			setter.SetAnalyzer(&appVisionAnalyzer{
+				store:        m.services.LLM.Store(),
+				visionModel:  func() string { return m.services.Setting.Snapshot().VisionModel },
+				currentModel: func() string { return m.env.GetModelID() },
+			})
+		}
+	}
+}
+
+type appVisionAnalyzer struct {
+	store        *llm.Store
+	visionModel  func() string
+	currentModel func() string
+}
+
+func (a *appVisionAnalyzer) Analyze(ctx context.Context, img core.Image, question string) (string, error) {
+	ref := strings.TrimSpace(a.visionModel())
+	if ref == "" || ref == "inherit" {
+		ref = a.currentModel()
+	}
+	return llm.AnalyzeImageWithQuestion(ctx, a.store, ref, img, question)
 }
 
 // ============================================================

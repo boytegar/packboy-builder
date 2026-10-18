@@ -6,6 +6,7 @@ package cron
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/boytegar/packboy-builder/internal/cron"
@@ -22,22 +23,57 @@ func (t *CronTool) Icon() string        { return "clock" }
 
 func (t *CronTool) Execute(ctx context.Context, params map[string]any, cwd string) toolresult.ToolResult {
 	switch action := tool.GetString(params, "action"); action {
-	case "create":
+	case "create", "schedule":
 		return t.create(params)
-	case "delete":
+	case "delete", "cancel":
 		return t.delete(params)
 	case "list":
 		return t.list()
 	default:
-		return toolresult.NewErrorResult(t.Name(), fmt.Sprintf("action must be create, delete, or list; got %q", action))
+		return toolresult.NewErrorResult(t.Name(), fmt.Sprintf("action must be create/schedule, delete/cancel, or list; got %q", action))
 	}
+}
+
+func parseIntervalToCron(interval string) string {
+	interval = strings.TrimSpace(interval)
+	if strings.Contains(interval, " ") {
+		return interval
+	}
+	switch interval {
+	case "@hourly", "1h", "60m":
+		return "0 * * * *"
+	case "@daily", "1d", "24h":
+		return "0 0 * * *"
+	case "@weekly":
+		return "0 0 * * 0"
+	case "@monthly":
+		return "0 0 1 * *"
+	}
+	if strings.HasSuffix(interval, "m") {
+		minStr := strings.TrimSuffix(interval, "m")
+		if n, err := strconv.Atoi(minStr); err == nil && n > 0 && n < 60 {
+			return fmt.Sprintf("*/%d * * * *", n)
+		}
+	}
+	if strings.HasSuffix(interval, "h") {
+		hrStr := strings.TrimSuffix(interval, "h")
+		if n, err := strconv.Atoi(hrStr); err == nil && n > 0 && n < 24 {
+			return fmt.Sprintf("0 */%d * * *", n)
+		}
+	}
+	return interval
 }
 
 func (t *CronTool) create(params map[string]any) toolresult.ToolResult {
 	cronExpr := tool.GetString(params, "cron")
 	if cronExpr == "" {
-		return toolresult.NewErrorResult(t.Name(), "cron expression is required for action create")
+		cronExpr = tool.GetString(params, "interval")
 	}
+	if cronExpr == "" {
+		return toolresult.NewErrorResult(t.Name(), "cron or interval expression is required for action create")
+	}
+	cronExpr = parseIntervalToCron(cronExpr)
+
 	prompt := tool.GetString(params, "prompt")
 	if prompt == "" {
 		return toolresult.NewErrorResult(t.Name(), "prompt is required for action create")
@@ -140,5 +176,7 @@ func (t *CronTool) list() toolresult.ToolResult {
 }
 
 func init() {
-	tool.Register(&CronTool{})
+	c := &CronTool{}
+	tool.Register(c)
+	tool.RegisterAlias("cronjob", c)
 }

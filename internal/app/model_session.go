@@ -5,7 +5,6 @@ package app
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 
 	tea "charm.land/bubbletea/v2"
@@ -190,15 +189,14 @@ func (m *model) initTaskStorage(sessionID string) {
 		return
 	}
 
-	homeDir, err := os.UserHomeDir()
-	if err != nil {
-		log.Logger().Warn("failed to get home directory for task storage", zap.Error(err))
-		return
+	cwd := m.env.CWD
+	if cwd == "" {
+		cwd = "."
 	}
 
 	taskListID := setting.Getenv("TASK_LIST_ID")
 	if taskListID != "" {
-		dir := filepath.Join(confdir.Dir(homeDir), "tasks", taskListID)
+		dir := filepath.Join(confdir.Dir(cwd), "tasks", taskListID)
 		m.services.Tracker.SetStorageDir(dir)
 		_ = m.services.Task.SetOutputDir(filepath.Join(dir, "outputs"))
 		return
@@ -207,7 +205,7 @@ func (m *model) initTaskStorage(sessionID string) {
 	if sessionID == "" {
 		return
 	}
-	dir := filepath.Join(confdir.Dir(homeDir), "tasks", sessionID)
+	dir := filepath.Join(confdir.Dir(cwd), "tasks", sessionID)
 	m.services.Tracker.SetStorageDir(dir)
 	_ = m.services.Task.SetOutputDir(filepath.Join(dir, "outputs"))
 }

@@ -64,3 +64,38 @@ func AnalyzeImages(ctx context.Context, store *Store, ref string, images []core.
 	}
 	return strings.TrimSpace(resp.Content), nil
 }
+
+// AnalyzeImageWithQuestion sends a single image to the designated vision model
+// with a focused question and returns the model's response.
+func AnalyzeImageWithQuestion(ctx context.Context, store *Store, ref string, img core.Image, question string) (string, error) {
+	if question == "" {
+		question = "Describe this image in detail. What do you see?"
+	}
+	vendor, modelID, ok := ParseVendorModel(ref)
+	if !ok {
+		cm := store.GetCurrentModel()
+		if cm == nil {
+			return "", fmt.Errorf("vision model %q is not a vendor/model ref and no current provider is set", ref)
+		}
+		vendor = cm.Provider
+		modelID = ref
+	}
+	pool := NewProviderPool(store)
+	provider, err := pool.Resolve(ctx, vendor)
+	if err != nil {
+		return "", fmt.Errorf("vision model provider %q unavailable: %w", vendor, err)
+	}
+
+	resp, err := Complete(ctx, provider, CompletionOptions{
+		Model:        modelID,
+		SystemPrompt: VisionAnalysisPrompt,
+		Messages: []core.Message{
+			{Role: core.RoleUser, Content: question, Images: []core.Image{img}},
+		},
+		MaxTokens: 1200,
+	})
+	if err != nil {
+		return "", fmt.Errorf("vision analysis failed: %w", err)
+	}
+	return strings.TrimSpace(resp.Content), nil
+}
