@@ -54,3 +54,17 @@ Relevant repository verification gates pass and are evidenced (Go build, relevan
 
 ## Skills
 Skills are lazy-loaded via the Skill tool when a task matches (SCAN/MATCH protocol). They are NOT auto-injected into context. To list available skills, use the Skill tool.
+
+## Code Indexing & Code Graph
+- **SQLite Storage**: `.pcb/code_index.db` tracks AST and regex parsed symbols, references, calls, and dependencies across Go, TypeScript/JavaScript, Python, PHP, Kotlin, C++, and Rust files.
+- **Startup Indexing**: Prompts via interactive modal dialog if index is missing. If declined ("Tidak"), stores marker at `.pcb/.no_index` to remember the choice.
+- **Slash Command**: `/reindex` rebuilds the code index on demand.
+- **Agent Tool**: `code_graph` provides fast code intelligence actions:
+  - `search_symbols`: Find functions, methods, structs, classes, variables by name, kind, or path prefix.
+  - `find_usages`: Find references to a symbol across files.
+  - `get_callers`: Find functions calling a target function.
+  - `get_callees`: Find functions called by a target function.
+  - `get_dependents`: Find files importing a target package/path.
+  - `search_text`: Substring code search across scanned repository files.
+  - `reindex`: Trigger index rebuild from within an agent turn.
+- **Auto-Sync**: Modifications via `edit`, `write`, `multiedit`, `multiwrite`, `patch`, and `astedit` automatically re-index updated files asynchronously.

@@ -15,6 +15,7 @@ import (
 	"github.com/boytegar/packboy-builder/internal/confdir"
 	"github.com/boytegar/packboy-builder/internal/cron"
 	"github.com/boytegar/packboy-builder/internal/hook"
+	"github.com/boytegar/packboy-builder/internal/indexer"
 	"github.com/boytegar/packboy-builder/internal/llm"
 	"github.com/boytegar/packboy-builder/internal/log"
 	"github.com/boytegar/packboy-builder/internal/lsp"
@@ -79,6 +80,11 @@ func initInfrastructure() error {
 		ModelID:        llm.Default().ModelID(),
 		EnvProvider:    plugin.PluginEnv,
 	})
+
+	// Phase 6: code indexer
+	if _, err := indexer.InitDefault(appCwd); err != nil {
+		log.Logger().Warn("Failed to init code indexer", zap.Error(err))
+	}
 
 	return nil
 }

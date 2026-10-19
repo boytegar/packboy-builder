@@ -31,8 +31,10 @@ import (
 	"github.com/boytegar/packboy-builder/internal/app/input"
 	"github.com/boytegar/packboy-builder/internal/app/trigger"
 	"github.com/boytegar/packboy-builder/internal/core"
+	"github.com/boytegar/packboy-builder/internal/indexer"
 	"github.com/boytegar/packboy-builder/internal/setting"
 	"github.com/boytegar/packboy-builder/internal/subagent"
+	"github.com/boytegar/packboy-builder/internal/tool"
 	"github.com/boytegar/packboy-builder/internal/tool/evolve"
 )
 
@@ -167,6 +169,9 @@ type model struct {
 	// Streaming blocks render their markdown off the UI goroutine so a completed
 	// block never stalls repaint. See flushState and model_scrollback.go.
 	flush flushState
+
+	// indexingCh receives progress and completion messages from background indexing.
+	indexingCh chan tea.Msg
 }
 
 var _ conv.Runtime = (*model)(nil)
@@ -183,6 +188,29 @@ func (m *model) Init() tea.Cmd {
 	if m.env.InitialPrompt != "" {
 		prompt := m.env.InitialPrompt
 		cmds = append(cmds, func() tea.Msg { return initialPromptMsg(prompt) })
+	}
+	if !indexer.IsIndexed(m.env.CWD) && !indexer.IsDeclined(m.env.CWD) {
+		cmds = append(cmds, func() tea.Msg {
+			reply := make(chan *tool.QuestionResponse, 1)
+			req := &tool.QuestionRequest{
+				ID: "startup_indexing",
+				Questions: []tool.Question{
+					{
+						Question: "Apakah ingin indexing code project ini sekarang?",
+						Header:   "Code Indexing",
+						Options: []tool.QuestionOption{
+							{Label: "Ya", Description: "Buat code index dan simpan di .pcb/code_index.db"},
+							{Label: "Tidak", Description: "Jangan index dan jangan tanya lagi untuk project ini"},
+						},
+					},
+				},
+			}
+			return conv.QuestionRequestMsg{
+				Index:   0,
+				Request: req,
+				Reply:   reply,
+			}
+		})
 	}
 	return tea.Batch(cmds...)
 }

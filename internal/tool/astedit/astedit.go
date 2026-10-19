@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/boytegar/packboy-builder/internal/core"
+	"github.com/boytegar/packboy-builder/internal/indexer"
 	"github.com/boytegar/packboy-builder/internal/tool"
 	"github.com/boytegar/packboy-builder/internal/tool/toolresult"
 )
@@ -86,6 +87,7 @@ func (t *ASTEditTool) Execute(ctx context.Context, params map[string]any, cwd st
 		if err != nil {
 			return toolresult.NewErrorResult(t.Name(), fmt.Sprintf("Go AST rewrite failed: %v", err))
 		}
+		indexer.SyncFile(targetPath)
 		return toolresult.ToolResult{
 			Success: true,
 			Output:  fmt.Sprintf("Successfully applied AST rewrite to %s.\n%s", targetPath, out),
@@ -123,6 +125,8 @@ func (t *ASTEditTool) Execute(ctx context.Context, params map[string]any, cwd st
 	}
 	if out == "" {
 		out = "(no changes — pattern did not match)"
+	} else {
+		indexer.SyncFile(targetPath)
 	}
 
 	return toolresult.ToolResult{

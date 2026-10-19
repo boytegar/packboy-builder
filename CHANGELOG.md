@@ -3,6 +3,16 @@
 All notable changes to Packboy Builder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [v1.23.17] - 2026-10-20
+
+### Added
+- Code graph & symbol indexer (`internal/indexer`): SQLite-backed (`.pcb/code_index.db` via `modernc.org/sqlite`) code indexing for Go, TypeScript/JavaScript, Python, PHP, Kotlin, C++, and Rust
+- `CodeGraph` agent tool (`code_graph`): actions for `search_symbols`, `find_usages`, `get_callers`, `get_callees`, `get_dependents`, `search_text`, and `reindex`
+- TUI `/reindex` slash command: rebuild codebase index on demand with live progress
+- Startup modal prompt: asks to index project on launch when index is missing; remembers declination via `.pcb/.no_index` marker ("Jangan Tanya Lagi")
+- Non-blocking indexing: runs in background goroutine with live bottom-bar progress spinner indicator (`[current/total] <file>`) to keep TUI responsive
+- Auto-sync on file changes: file modification tools (`Edit`, `Write`, `MultiEdit`, `MultiWrite`, `Patch`, `ASTEdit`) automatically trigger asynchronous single-file reindexing
+
 ## [v1.23.16] - 2026-10-18
 
 ### Added

@@ -5,6 +5,7 @@ import (
 	_ "github.com/boytegar/packboy-builder/internal/tool/agent"
 	_ "github.com/boytegar/packboy-builder/internal/tool/astedit"
 	_ "github.com/boytegar/packboy-builder/internal/tool/browser"
+	_ "github.com/boytegar/packboy-builder/internal/tool/codegraph"
 	_ "github.com/boytegar/packboy-builder/internal/tool/cron"
 	_ "github.com/boytegar/packboy-builder/internal/tool/eval"
 	_ "github.com/boytegar/packboy-builder/internal/tool/evolve"

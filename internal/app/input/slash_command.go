@@ -138,6 +138,7 @@ func builtinCommandHandlers() map[string]slashCommandHandler {
 		"evolve":         (*SlashCommandController).handleEvolveCommand,
 		"selflearn-demo": (*SlashCommandController).handleSelflearnDemoCommand,
 		"add":            (*SlashCommandController).handleAddCommand,
+		"reindex":        (*SlashCommandController).handleReindexCommand,
 	}
 }
 
@@ -965,6 +966,13 @@ func lookupSkill(svc *skill.Registry, cmd string) (*skill.Skill, bool) {
 
 func unknownCommandResult(cmd string) string {
 	return fmt.Sprintf("Unknown command: /%s\nType /help for available commands.", cmd)
+}
+
+// TriggerReindexMsg asks the app model to rebuild the codebase index with progress.
+type TriggerReindexMsg struct{}
+
+func (c *SlashCommandController) handleReindexCommand(ctx context.Context, args string) (string, tea.Cmd, error) {
+	return "", func() tea.Msg { return TriggerReindexMsg{} }, nil
 }
 
 func SkillCommandInfos() []command.Info {

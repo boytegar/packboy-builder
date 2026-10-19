@@ -283,6 +283,7 @@ Test instructions.
 
 func TestMatchForPrompt(t *testing.T) {
 	tmpDir := t.TempDir()
+	t.Setenv("HOME", tmpDir)
 	skillDir := filepath.Join(tmpDir, ".pcb", "skills", "commit")
 	if err := os.MkdirAll(skillDir, 0o755); err != nil {
 		t.Fatal(err)

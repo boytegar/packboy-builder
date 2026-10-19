@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"github.com/boytegar/packboy-builder/internal/indexer"
 )
 
 // fileStamp is the on-disk state (mtime + size) a file had the last time the
@@ -44,6 +46,7 @@ func recordFileWritten(filePath string) {
 		return
 	}
 	recordFileRead(filePath, info)
+	indexer.SyncFile(filePath)
 }
 
 // ResetFileViews forgets every recorded observation. The app calls it when

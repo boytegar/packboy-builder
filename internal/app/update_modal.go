@@ -10,6 +10,7 @@ import (
 
 	"github.com/boytegar/packboy-builder/internal/app/conv"
 	"github.com/boytegar/packboy-builder/internal/app/input"
+	"github.com/boytegar/packboy-builder/internal/indexer"
 	"github.com/boytegar/packboy-builder/internal/log"
 	"github.com/boytegar/packboy-builder/internal/setting"
 	"github.com/boytegar/packboy-builder/internal/tool"
@@ -150,6 +151,32 @@ func (m *model) handleQuestionResponse(msg conv.QuestionResponseMsg) tea.Cmd {
 	reply := m.conv.Modal.PendingQuestionReply
 	m.conv.Modal.PendingQuestionReply = nil
 	defer func() { m.conv.Modal.PendingQuestion = nil }()
+
+	if msg.Request != nil && msg.Request.ID == "startup_indexing" {
+		if msg.Cancelled {
+			m.conv.AddNotice("Code indexing skipped. Run /reindex to index codebase.")
+			return nil
+		}
+		var isYa, isTidak bool
+		if msg.Response != nil && len(msg.Response.Answers) > 0 {
+			for _, ans := range msg.Response.Answers[0] {
+				if ans == "Ya" {
+					isYa = true
+				} else if ans == "Tidak" {
+					isTidak = true
+				}
+			}
+		}
+		if isTidak {
+			_ = indexer.SetDeclined(m.env.CWD, true)
+			m.conv.AddNotice("Code indexing declined (won't ask again). Run /reindex to index codebase.")
+			return nil
+		}
+		if isYa {
+			return m.startIndexing()
+		}
+		return nil
+	}
 
 	if reply == nil {
 		return nil

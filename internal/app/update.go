@@ -338,6 +338,22 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case conv.QuestionResponseMsg:
 		return m, m.handleQuestionResponse(msg)
+	case input.TriggerReindexMsg:
+		return m, m.startIndexing()
+	case indexingProgressMsg:
+		m.conv.Indexing.Current = msg.Current
+		m.conv.Indexing.Total = msg.Total
+		m.conv.Indexing.File = msg.File
+		return m, waitForIndexing(m.indexingCh)
+	case indexingDoneMsg:
+		m.conv.Indexing.Active = false
+		m.indexingCh = nil
+		if msg.err != nil {
+			m.conv.AddNotice(fmt.Sprintf("Code indexing failed: %v", msg.err))
+		} else {
+			m.conv.AddNotice(fmt.Sprintf("✓ Codebase indexed successfully into .pcb/code_index.db (%d files)", msg.Total))
+		}
+		return m, nil
 	case input.SecretPromptResponseMsg:
 		return m, m.handleSecretPromptResponse(msg)
 	case input.ApprovalResponseMsg:
@@ -407,11 +423,15 @@ func (m *model) needsSpinner() bool {
 	return m.conv.Stream.Active ||
 		m.conv.Compact.Active ||
 		m.conv.AnalyzingImages ||
+		m.conv.Indexing.Active ||
 		m.hasRunningBackgroundTask()
 }
 
 // hasRunningBackgroundTask reports whether any background task is executing.
 func (m *model) hasRunningBackgroundTask() bool {
+	if m.services.Task == nil {
+		return false
+	}
 	return m.services.Task.HasRunning()
 }
 

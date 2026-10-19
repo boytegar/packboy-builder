@@ -2,6 +2,7 @@
 package app
 
 import (
+	"fmt"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -379,6 +380,22 @@ func (m model) renderChatSection(activeContent, trackerView string) string {
 
 	if m.conv.AnalyzingImages {
 		spinnerView := conv.ThinkingStyle.Render(m.conv.Spinner.View() + " Analyzing image...")
+		if len(parts) > 0 {
+			spinnerView = "\n" + spinnerView
+		}
+		parts = append(parts, spinnerView)
+	}
+
+	if m.conv.Indexing.Active {
+		msg := "Indexing codebase…"
+		if m.conv.Indexing.Total > 0 {
+			file := m.conv.Indexing.File
+			if len(file) > 40 {
+				file = "…" + file[len(file)-39:]
+			}
+			msg = fmt.Sprintf("Indexing codebase [%d/%d] %s", m.conv.Indexing.Current, m.conv.Indexing.Total, file)
+		}
+		spinnerView := conv.ThinkingStyle.Render(m.conv.Spinner.View() + " " + msg)
 		if len(parts) > 0 {
 			spinnerView = "\n" + spinnerView
 		}

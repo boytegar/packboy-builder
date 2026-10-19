@@ -55,7 +55,9 @@ Extension surfaces:
 | `internal/mcp` | `feature` | MCP config, client, registry, caller, hook integration. |
 | `internal/mcp/transport` | `feature` | MCP transport implementations. |
 | `internal/lsp` | `feature` | LSP client, lazy manager, diagnostics cache, service. |
-| `internal/tool/lsp` | `tool` | Agent-facing `LSP` tool (diagnostics/definition/references). |
+| `internal/tool/lsp` | `feature` | Agent-facing `LSP` tool (diagnostics/definition/references). |
+| `internal/indexer` | `feature` | Codebase symbol indexing, multi-language parsers, SQLite storage. |
+| `internal/graph` | `feature` | Knowledge graph operations, persistence, semantic traversal. |
 | `internal/hook` | `feature` | Hook registry, matcher, engine, executors, store. |
 
 Configuration and supporting capabilities:

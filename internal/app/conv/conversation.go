@@ -14,6 +14,13 @@ func (s *StreamState) Stop() {
 	s.BuildingTool = ""
 }
 
+type IndexingState struct {
+	Active  bool
+	Current int
+	Total   int
+	File    string
+}
+
 type ConversationModel struct {
 	Messages        []core.ChatMessage
 	CommittedCount  int
@@ -22,6 +29,7 @@ type ConversationModel struct {
 	Modal           ModalState
 	Tool            ToolExecState
 	AnalyzingImages bool
+	Indexing        IndexingState
 }
 
 func NewConversation() ConversationModel {

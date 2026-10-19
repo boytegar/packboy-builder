@@ -39,6 +39,7 @@ const (
 	ToolPatch           = "Patch"
 	ToolSearchKnowledge = "SearchKnowledge"
 	ToolVisionAnalyze   = "VisionAnalyze"
+	ToolCodeGraph       = "CodeGraph"
 )
 
 // IsAgentToolName reports whether the tool name represents an agent-like worker tool.
@@ -80,6 +81,7 @@ var builtinToolOrder = []string{
 	ToolSkill,
 	ToolSearchKnowledge,
 	ToolLSP,
+	ToolCodeGraph,
 	ToolASTEdit,
 	ToolAgent, ToolAgentStop, ToolSendMessage,
 	ToolTaskCreate, ToolTaskGet, ToolTaskUpdate,
