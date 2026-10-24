@@ -443,7 +443,7 @@ func formatAssistantContent(params AssistantParams) string {
 			return ThinkingStyle.Render(getToolExecutionDesc(params.ExecutingTool))
 		}
 		if !params.BulletEmitted {
-			return ThinkingStyle.Render("Thinking...")
+			return kit.ShimmerText("Thinking...", params.Frame)
 		}
 		// BulletEmitted: content is already streaming to scrollback block by
 		// block — fall through so the momentary gap between committed blocks

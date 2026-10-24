@@ -395,10 +395,13 @@ func (m *model) autopilotDecideCmd(trigger autopilotTrigger) tea.Cmd {
 	}
 	systemPrompt := m.autopilotSystemPrompt()
 	m.autopilotDeciding = true // shown on the mode indicator, not a transcript line
-	return autopilotAsync(func(ctx context.Context) tea.Msg {
-		cont, done, instruction, err := autopilotDecideContinue(ctx, provider, modelID, systemPrompt, mission, transcript, trigger.situation)
-		return autopilotDecisionMsg{trigger: trigger, cont: cont, done: done, instruction: instruction, err: err}
-	})
+	return tea.Batch(
+		autopilotAsync(func(ctx context.Context) tea.Msg {
+			cont, done, instruction, err := autopilotDecideContinue(ctx, provider, modelID, systemPrompt, mission, transcript, trigger.situation)
+			return autopilotDecisionMsg{trigger: trigger, cont: cont, done: done, instruction: instruction, err: err}
+		}),
+		m.conv.Spinner.Tick,
+	)
 }
 
 // autopilotRecentTranscript renders recent turns and compact evidence for the

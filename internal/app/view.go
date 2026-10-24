@@ -504,6 +504,7 @@ func (m model) renderModeStatus() string {
 		ReviewApprovals:   reviewApprovals,
 		ReviewEscalations: reviewEscalations,
 		AutopilotThinking: m.autopilotDeciding,
+		Frame:             m.conv.Spinner.Frame(),
 	})
 }
 

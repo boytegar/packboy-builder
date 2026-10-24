@@ -424,7 +424,8 @@ func (m *model) needsSpinner() bool {
 		m.conv.Compact.Active ||
 		m.conv.AnalyzingImages ||
 		m.conv.Indexing.Active ||
-		m.hasRunningBackgroundTask()
+		m.hasRunningBackgroundTask() ||
+		m.autopilotDeciding
 }
 
 // hasRunningBackgroundTask reports whether any background task is executing.
