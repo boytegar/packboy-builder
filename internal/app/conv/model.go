@@ -1,11 +1,11 @@
 package conv
 
 import (
+	"time"
+
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-
-	"github.com/boytegar/packboy-builder/internal/app/kit"
 )
 
 type OutputModel struct {
@@ -71,11 +71,24 @@ func (c FrameClock) Tick() tea.Msg { return c.spinner.Tick() }
 // Frame is the monotonic real-frame count that drives liveness animations.
 func (c FrameClock) Frame() int { return c.frame }
 
+// StarSpinnerFramesSmooth repeats each star frame 4 times so when driven by the
+// 90ms FrameClock tick, the star spinner still rotates at the canonical 360ms cadence
+// while providing smooth sub-tick frame resolution for text animations like ShimmerText.
+var StarSpinnerFramesSmooth = []string{
+	"✦", "✦", "✦", "✦",
+	"✶", "✶", "✶", "✶",
+	"✸", "✸", "✸", "✸",
+	"✶", "✶", "✶", "✶",
+}
+
+// FrameClockFPS is the per-frame interval for FrameClock (90ms for smooth 11 FPS animations).
+const FrameClockFPS = 90 * time.Millisecond
+
 func newFrameClock() FrameClock {
 	sp := spinner.New()
 	sp.Spinner = spinner.Spinner{
-		Frames: kit.StarSpinnerFrames,
-		FPS:    kit.StarSpinnerFPS,
+		Frames: StarSpinnerFramesSmooth,
+		FPS:    FrameClockFPS,
 	}
 	sp.Style = lipgloss.NewStyle()
 	return FrameClock{spinner: sp}

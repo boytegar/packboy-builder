@@ -245,6 +245,7 @@ type OperationModeParams struct {
 	ReviewApprovals   int  // auto-review approvals this session, shown next to the mode
 	ReviewEscalations int  // auto-review escalations to the user this session
 	AutopilotThinking bool // the copilot is mid-decision — show "thinking…" on the mode indicator
+	Frame             int  // monotonic animation frame counter for shimmering/pulsing status elements
 }
 
 // RenderModeStatus renders the combined mode status block.
@@ -258,7 +259,7 @@ type OperationModeParams struct {
 func RenderModeStatus(params OperationModeParams) string {
 	var leftParts []string
 
-	if modeStatus := RenderOperationModeIndicator(params.Mode, params.ReviewApprovals, params.ReviewEscalations, params.AutopilotThinking); modeStatus != "" {
+	if modeStatus := RenderOperationModeIndicator(params.Mode, params.ReviewApprovals, params.ReviewEscalations, params.AutopilotThinking, params.Frame); modeStatus != "" {
 		leftParts = append(leftParts, modeStatus)
 	}
 
@@ -495,7 +496,7 @@ func compactStatusHint(percent float64) string {
 // RenderOperationModeIndicator returns the mode status indicator for every
 // operation mode — always visible so the active mode is obvious at a glance
 // below the context bar.
-func RenderOperationModeIndicator(mode setting.OperationMode, reviewApprovals, reviewEscalations int, autopilotThinking bool) string {
+func RenderOperationModeIndicator(mode setting.OperationMode, reviewApprovals, reviewEscalations int, autopilotThinking bool, frame ...int) string {
 	var icon, label string
 	var clr kit.AdaptiveColor
 
@@ -526,8 +527,14 @@ func RenderOperationModeIndicator(mode setting.OperationMode, reviewApprovals, r
 
 	if mode == setting.ModeAutoPilot {
 		if autopilotThinking {
-			// The copilot is deciding — surface it here instead of a transcript line.
-			label = " autopilot · thinking…"
+			f := 0
+			if len(frame) > 0 {
+				f = frame[0]
+			}
+			prefix := lipgloss.NewStyle().Foreground(clr).Render(icon + " autopilot · ")
+			thinking := kit.ShimmerText("thinking…", f)
+			hint := lipgloss.NewStyle().Foreground(kit.CurrentTheme.Muted).Render(" (shift+tab to cycle)")
+			return "  " + prefix + thinking + hint
 		} else {
 			if reviewApprovals > 0 {
 				label += fmt.Sprintf(" · %d approved", reviewApprovals)

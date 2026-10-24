@@ -234,6 +234,7 @@ func renderAssistantWithTools(p RenderContext, msg core.ChatMessage, idx int, is
 		ThinkingCommittedLen: msg.ThinkingCommittedLen,
 		BulletEmitted:        msg.BulletEmitted,
 		ThinkingEmitted:      msg.ThinkingEmitted,
+		ThinkingExpanded:     msg.ThinkingExpanded,
 		Frame:                p.Frame,
 	})
 

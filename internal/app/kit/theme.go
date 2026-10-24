@@ -59,32 +59,7 @@ type Theme struct {
 	Background AdaptiveColor
 }
 
-var CurrentTheme = Theme{
-	Muted:     AdaptiveColor{Dark: "#7B8696", Light: "#6B7280"},
-	Accent:    AdaptiveColor{Dark: "#9DB5D4", Light: "#64748B"},
-	Primary:   AdaptiveColor{Dark: "#D0DFEF", Light: "#475569"},
-	AI:        AdaptiveColor{Dark: "#B0C4E0", Light: "#64748B"},
-	Separator: AdaptiveColor{Dark: "#4E6580", Light: "#CBD5E1"},
-
-	Focus: AdaptiveColor{Dark: "#46E8C0", Light: "#0D9488"},
-
-	Text:         AdaptiveColor{Dark: "#DDDEE2", Light: "#18181B"},
-	TextDim:      AdaptiveColor{Dark: "#A8AEBB", Light: "#71717A"},
-	TextBright:   AdaptiveColor{Dark: "#FAFAFA", Light: "#09090B"},
-	TextDisabled: AdaptiveColor{Dark: "#52525B", Light: "#A1A1AA"},
-
-	Success:   AdaptiveColor{Dark: "#86EFAC", Light: "#15803D"},
-	Error:     AdaptiveColor{Dark: "#FCA5A5", Light: "#B91C1C"},
-	Warning:   AdaptiveColor{Dark: "#FCD34D", Light: "#B45309"},
-	SuccessBg: AdaptiveColor{Dark: "#16281d", Light: "#DCFCE7"},
-	ErrorBg:   AdaptiveColor{Dark: "#2b1818", Light: "#FEE2E2"},
-
-	SuccessBgStrong: AdaptiveColor{Dark: "#2F5D3E", Light: "#A7F3D0"},
-	ErrorBgStrong:   AdaptiveColor{Dark: "#5E2A2A", Light: "#FCB5B5"},
-
-	Border:     AdaptiveColor{Dark: "#52525B", Light: "#D4D4D8"},
-	Background: AdaptiveColor{Dark: "#18181B", Light: "#FAFAFA"},
-}
+var CurrentTheme = TokyoNightDeepTheme
 
 // darkModeVal caches the resolved background mode. It defaults to dark and is
 // updated by InitTheme. IsDarkBackground stays cheap (it is consulted for every
@@ -96,12 +71,22 @@ func InitTheme(t string) {
 	switch t {
 	case "light":
 		darkModeVal = false
+		CurrentTheme = CatppuccinLatteTheme
 	case "dark":
 		darkModeVal = true
+		CurrentTheme = TokyoNightDeepTheme
 	case "auto":
 		darkModeVal = detectDarkBackground()
+		if darkModeVal {
+			CurrentTheme = TokyoNightDeepTheme
+		} else {
+			CurrentTheme = CatppuccinLatteTheme
+		}
 	default:
-		return
+		if p, ok := GetPreset(t); ok {
+			darkModeVal = p.IsDark
+			CurrentTheme = p.Theme
+		}
 	}
 }
 

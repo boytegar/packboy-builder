@@ -61,6 +61,25 @@ func TestTokenLimitSelectorNavigatesToEditor(t *testing.T) {
 	if s.target != targetAgentWrite {
 		t.Fatalf("target = %v, want targetAgentWrite", s.target)
 	}
+
+	// Verify editor rows are properly separated from the title and aligned.
+	editor := s.renderEditor(s.panel())
+	lines := strings.Split(editor, "\n")
+	if len(lines) < 4 {
+		t.Fatalf("expected at least 4 lines in editor, got %d:\n%q", len(lines), editor)
+	}
+	if !strings.Contains(lines[0], "Sub-agent (write)") {
+		t.Errorf("line 0 should contain title, got %q", lines[0])
+	}
+	if strings.TrimSpace(lines[1]) != "" {
+		t.Errorf("line 1 should be empty spacer, got %q", lines[1])
+	}
+	if !strings.Contains(lines[2], "Input tokens") {
+		t.Errorf("line 2 should contain Input tokens, got %q", lines[2])
+	}
+	if !strings.Contains(lines[3], "Output tokens") {
+		t.Errorf("line 3 should contain Output tokens, got %q", lines[3])
+	}
 }
 
 // Typing digits fills the focused field; tab switches to the output field;
@@ -167,5 +186,30 @@ func TestTokenLimitSavedStatusFormat(t *testing.T) {
 		kit.FormatTokenCount(saved.Input) + " · out " + kit.FormatTokenCount(saved.Output)
 	if !strings.Contains(status, "in 200.0k") || !strings.Contains(status, "out 16.0k") {
 		t.Fatalf("status = %q, want formatted counts", status)
+	}
+}
+
+// The target picker must render exact token counts instead of coarse approximations.
+func TestTokenLimitSelectorRendersExactLimits(t *testing.T) {
+	setting.ResetDefaultSettings()
+	t.Cleanup(setting.ResetDefaultSettings)
+
+	setting.SetDefaultSettings(setting.New(&setting.Data{
+		MainTokenLimit:  setting.TokenLimitOverride{InputTokenLimit: 200000, OutputTokenLimit: 16000},
+		AgentTokenLimit: setting.TokenLimitOverride{InputTokenLimit: 8192, OutputTokenLimit: 4096},
+	}))
+
+	s := NewTokenLimitSelector()
+	s.EnterSelect(80, 24)
+	view := s.Render()
+
+	if !strings.Contains(view, "in 200000 · out 16000") {
+		t.Errorf("expected exact limits for main agent, view was:\n%s", view)
+	}
+	if !strings.Contains(view, "in 8192 · out 4096") {
+		t.Errorf("expected exact limits for sub-agents, view was:\n%s", view)
+	}
+	if strings.Contains(view, "200.0k") || strings.Contains(view, "8.2k") {
+		t.Errorf("view contains coarse token approximations:\n%s", view)
 	}
 }

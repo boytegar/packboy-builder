@@ -170,9 +170,9 @@ func TestPermissionScenarios(t *testing.T) {
 			want: false, wantMatch: "reserved for the main conversation",
 		},
 		{
-			name: "cron denied for worker in every mode",
+			name: "tracker read denied for worker in every mode",
 			mode: PermissionExplore,
-			tool: "Cron", input: map[string]any{"action": "list"},
+			tool: "TaskGet", input: map[string]any{},
 			want: false, wantMatch: "reserved for the main conversation",
 		},
 		{

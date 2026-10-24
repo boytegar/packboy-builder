@@ -84,6 +84,7 @@ func newBaseModel() model {
 		pendingDecisions:    new(sync.Map),
 		autopilot:           new(atomic.Pointer[autopilotRuntime]),
 		chat:                chatViewer(defaultWidth, 0),
+		splash:              newSplashModel(defaultWidth, 24),
 	}
 }
 

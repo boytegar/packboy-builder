@@ -1,6 +1,7 @@
 package conv
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -39,6 +40,170 @@ func TestRenderCommittedThinkingBlockRendersMarkdown(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("reasoning text %q should survive:\n%s", want, out)
 		}
+	}
+}
+
+func TestRenderThinkingBlock_MaxLinesCollapsed(t *testing.T) {
+	var lines []string
+	for i := 1; i <= 15; i++ {
+		lines = append(lines, fmt.Sprintf("thought line %d", i))
+	}
+	thinking := strings.Join(lines, "\n")
+
+	out := stripANSI(RenderAssistantMessage(AssistantParams{
+		Thinking:         thinking,
+		ThinkingExpanded: false,
+		Width:            80,
+	}))
+
+	for i := 1; i <= 7; i++ {
+		want := fmt.Sprintf("thought line %d", i)
+		if !strings.Contains(out, want) {
+			t.Errorf("expected line %d to be visible, got:\n%s", i, out)
+		}
+	}
+	for i := 8; i <= 15; i++ {
+		hidden := fmt.Sprintf("thought line %d", i)
+		if strings.Contains(out, hidden) {
+			t.Errorf("expected line %d to be hidden in collapsed view, got:\n%s", i, out)
+		}
+	}
+	wantHint := "⋯ (+8 lines, ctrl+o to expand)"
+	if !strings.Contains(out, wantHint) {
+		t.Errorf("expected collapsed hint %q in output, got:\n%s", wantHint, out)
+	}
+}
+
+func TestRenderThinkingBlock_MaxLinesExpanded(t *testing.T) {
+	var lines []string
+	for i := 1; i <= 15; i++ {
+		lines = append(lines, fmt.Sprintf("thought line %d", i))
+	}
+	thinking := strings.Join(lines, "\n")
+
+	out := stripANSI(RenderAssistantMessage(AssistantParams{
+		Thinking:         thinking,
+		ThinkingExpanded: true,
+		Width:            80,
+	}))
+
+	for i := 1; i <= 15; i++ {
+		want := fmt.Sprintf("thought line %d", i)
+		if !strings.Contains(out, want) {
+			t.Errorf("expected line %d to be visible when expanded, got:\n%s", i, out)
+		}
+	}
+	if strings.Contains(out, "ctrl+o to expand") {
+		t.Errorf("expected no expand hint when expanded, got:\n%s", out)
+	}
+}
+
+func TestRenderThinkingBlock_ShortThinkingNotCollapsed(t *testing.T) {
+	thinking := "line 1\nline 2\nline 3"
+	out := stripANSI(RenderAssistantMessage(AssistantParams{
+		Thinking:         thinking,
+		ThinkingExpanded: false,
+		Width:            80,
+	}))
+
+	if strings.Contains(out, "ctrl+o to expand") {
+		t.Errorf("short thinking (<= 7 lines) should not have expand hint, got:\n%s", out)
+	}
+	for _, want := range []string{"line 1", "line 2", "line 3"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("expected line %q in output, got:\n%s", want, out)
+		}
+	}
+}
+
+func TestRenderAssistantMessage_ThinkingPlaceholderHasNoStar(t *testing.T) {
+	out := stripANSI(RenderAssistantMessage(AssistantParams{
+		StreamActive: true,
+		IsLast:       true,
+		SpinnerView:  "✦",
+		Width:        80,
+	}))
+
+	if !strings.Contains(out, "Thinking...") {
+		t.Fatalf("expected Thinking... placeholder, got %q", out)
+	}
+	if strings.Contains(out, "✦") {
+		t.Errorf("thinking placeholder should not have leading star icon, got %q", out)
+	}
+}
+
+func TestHasCollapsibleThinking(t *testing.T) {
+	if HasCollapsibleThinking("short line\nanother line") {
+		t.Error("short thinking should not be collapsible")
+	}
+
+	var longLines []string
+	for i := 1; i <= 10; i++ {
+		longLines = append(longLines, fmt.Sprintf("line %d", i))
+	}
+	if !HasCollapsibleThinking(strings.Join(longLines, "\n")) {
+		t.Error("thinking with >7 lines should be collapsible")
+	}
+}
+
+func TestToggleMostRecentExpandable_Thinking(t *testing.T) {
+	var longLines []string
+	for i := 1; i <= 10; i++ {
+		longLines = append(longLines, fmt.Sprintf("line %d", i))
+	}
+	m := &ConversationModel{
+		Messages: []core.ChatMessage{
+			{
+				Role:             core.RoleAssistant,
+				Thinking:         strings.Join(longLines, "\n"),
+				ThinkingExpanded: false,
+			},
+		},
+		CommittedCount: 1, // settled message
+	}
+
+	m.ToggleMostRecentExpandable()
+	if !m.Messages[0].ThinkingExpanded {
+		t.Fatal("expected ThinkingExpanded to be toggled to true")
+	}
+
+	m.ToggleMostRecentExpandable()
+	if m.Messages[0].ThinkingExpanded {
+		t.Fatal("expected ThinkingExpanded to be toggled back to false")
+	}
+}
+
+func TestToggleAllExpandable_Thinking(t *testing.T) {
+	var longLines []string
+	for i := 1; i <= 10; i++ {
+		longLines = append(longLines, fmt.Sprintf("line %d", i))
+	}
+	m := &ConversationModel{
+		Messages: []core.ChatMessage{
+			{
+				Role:             core.RoleAssistant,
+				Thinking:         strings.Join(longLines, "\n"),
+				ThinkingExpanded: false,
+			},
+			{
+				Role:             core.RoleAssistant,
+				Thinking:         strings.Join(longLines, "\n"),
+				ThinkingExpanded: false,
+			},
+		},
+		CommittedCount: 2, // all settled
+	}
+
+	// Expand all
+	m.ToggleAllExpandable()
+	if !m.Messages[0].ThinkingExpanded || !m.Messages[1].ThinkingExpanded {
+		t.Fatal("expected all messages to have ThinkingExpanded = true")
+	}
+
+	// Collapse all
+	m.ToggleAllExpandable()
+	if m.Messages[0].ThinkingExpanded || m.Messages[1].ThinkingExpanded {
+		t.Fatal("expected all messages to have ThinkingExpanded = false")
 	}
 }
 

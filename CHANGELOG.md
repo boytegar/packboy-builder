@@ -3,6 +3,28 @@
 All notable changes to Packboy Builder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [v1.23.18] - 2026-10-25
+
+### Added
+- Tools:
+  - `Glob` tool (`internal/tool/fs/glob.go`): fast relative pattern file search supporting wildcards (`*`, `**`)
+  - `Grep` tool (`internal/tool/fs/grep.go`): regex and text pattern search across files with line numbers
+  - `Git` tool (`internal/tool/git/git.go`): safe read-only repository inspection (`status`, `diff`, `log`, `show`)
+  - `TestRunner` tool (`internal/tool/testrunner/testrunner.go`): test execution with auto-detection for Go, npm/pnpm/yarn, and pytest
+- TUI / UI:
+  - Startup splash screen (`internal/app/splash.go`): branding splash banner on launch, dismissed by keypress or timeout
+  - Shimmer text animation (`internal/app/kit/shimmer.go`): animated shimmer effect for thinking indicators and status badges
+  - Built-in theme presets (`internal/app/kit/presets.go`): curated themes with live selector preview (`Tokyo Night`, `Catppuccin`, `Nord`, `Dracula`, `Gruvbox`, etc.)
+
+### Changed
+- Refactored toolset: removed legacy `cron`, `patch`, `graph`, `harness`, and `knowledge` tools in favor of standard file and system tools
+- Enhanced appearance configuration view with preset picker integration
+- Improved token limit selection handling (`on_token_limit_selector.go`)
+
+### Fixed
+- Thinking message animation: smooth shimmer and spinner during model reasoning
+- Viewport scrollback stability during streaming thinking tokens
+
 ## [v1.23.17] - 2026-10-20
 
 ### Added

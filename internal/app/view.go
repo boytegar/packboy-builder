@@ -106,7 +106,7 @@ func (m *model) View() tea.View {
 // nil for the layouts that show no composer — overlays own the keyboard there,
 // and their own editors paint a virtual cursor instead.
 func (m *model) viewString() (string, *tea.Cursor) {
-	if !m.env.Ready {
+	if !m.env.Ready && (m.splash == nil || !m.splash.IsActive()) {
 		return "\n  " + brandMark() + ghostTextStyle.Render("  ·  Loading…"), nil
 	}
 
@@ -504,6 +504,7 @@ func (m model) renderModeStatus() string {
 		ReviewApprovals:   reviewApprovals,
 		ReviewEscalations: reviewEscalations,
 		AutopilotThinking: m.autopilotDeciding,
+		Frame:             m.conv.Spinner.Frame(),
 	})
 }
 

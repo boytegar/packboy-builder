@@ -22,13 +22,11 @@ const (
 	ToolTaskCreate      = "TaskCreate"
 	ToolTaskGet         = "TaskGet"
 	ToolTaskUpdate      = "TaskUpdate"
-	ToolCron            = "Cron"
 	ToolAskUserQuestion = "AskUserQuestion"
 	ToolExitSpecMode    = "ExitSpecMode"
 
 	ToolEvolve = "Evolve"
 	ToolLSP    = "LSP"
-	ToolGraph  = "Graph"
 
 	ToolSecretScan = "SecretScan"
 	ToolProcess    = "Process"
@@ -36,10 +34,12 @@ const (
 	ToolEval       = "Eval"
 	ToolBrowser    = "Browser"
 
-	ToolPatch           = "Patch"
-	ToolSearchKnowledge = "SearchKnowledge"
-	ToolVisionAnalyze   = "VisionAnalyze"
-	ToolCodeGraph       = "CodeGraph"
+	ToolVisionAnalyze = "VisionAnalyze"
+	ToolCodeGraph     = "CodeGraph"
+	ToolGrep          = "Grep"
+	ToolGlob          = "Glob"
+	ToolGit           = "Git"
+	ToolTestRunner    = "TestRunner"
 )
 
 // IsAgentToolName reports whether the tool name represents an agent-like worker tool.
@@ -76,17 +76,14 @@ type SchemaOptions struct {
 // than skipped at runtime. TestBuiltinOrderCoversEveryRegisteredTool guards
 // the reverse: a registered tool must not be missing from this order.
 var builtinToolOrder = []string{
-	ToolMultiRead, ToolRead, ToolWebFetch, ToolWebSearch, ToolEdit, ToolMultiEdit, ToolPatch, ToolWrite, ToolMultiWrite, ToolBash, ToolAskUserQuestion,
+	ToolMultiRead, ToolRead, ToolGrep, ToolGlob, ToolWebFetch, ToolWebSearch, ToolEdit, ToolMultiEdit, ToolWrite, ToolMultiWrite, ToolBash, ToolGit, ToolTestRunner, ToolAskUserQuestion,
 	ToolExitSpecMode,
 	ToolSkill,
-	ToolSearchKnowledge,
 	ToolLSP,
 	ToolCodeGraph,
 	ToolASTEdit,
 	ToolAgent, ToolAgentStop, ToolSendMessage,
 	ToolTaskCreate, ToolTaskGet, ToolTaskUpdate,
-	ToolCron,
-	ToolGraph,
 	ToolSecretScan,
 	ToolProcess,
 	ToolEval,

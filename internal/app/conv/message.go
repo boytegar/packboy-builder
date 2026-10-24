@@ -19,6 +19,11 @@ const (
 	// minWrapWidth is the minimum markdown wrap width.
 	minWrapWidth = 40
 
+	// MaxThinkingLines caps the visible height of a collapsed reasoning block.
+	// Reasoning exceeding this limit shows the first MaxThinkingLines lines
+	// followed by a muted summary line with an expansion hint.
+	MaxThinkingLines = 7
+
 	// streamWrapReserve is the column budget held back when plain-wrapping the
 	// live streaming tail: 2 cols for the "● "/"✦ " gutter plus 2 cols of slack
 	// so an ambiguous-width glyph (the spinner star ✶ counted 1 cell but drawn
@@ -252,6 +257,7 @@ type AssistantParams struct {
 	ThinkingCommittedLen int
 	BulletEmitted        bool
 	ThinkingEmitted      bool
+	ThinkingExpanded     bool
 
 	// Frame is the monotonic frame count from the spinner clock (0-based). When
 	// >0 and the message is streaming, the leading thinking marker animates
@@ -294,9 +300,23 @@ func thinkingGutter(showIcon bool, frame int) string {
 	glyph := "✦"
 	if frame > 0 {
 		frames := kit.StarSpinnerFrames
-		glyph = frames[frame%len(frames)]
+		glyph = frames[(frame/4)%len(frames)]
 	}
 	return ThinkingStyle.Render(glyph + " ")
+}
+
+// HasCollapsibleThinking reports whether thinking text exceeds MaxThinkingLines
+// when rendered/wrapped, meaning it can be collapsed or expanded.
+func HasCollapsibleThinking(thinking string) bool {
+	if strings.TrimSpace(thinking) == "" {
+		return false
+	}
+	if strings.Count(thinking, "\n") >= MaxThinkingLines {
+		return true
+	}
+	wrapWidth := contentWrapWidth(80)
+	wrapped := lipgloss.NewStyle().Width(wrapWidth).Render(thinking)
+	return strings.Count(strings.Trim(wrapped, "\n"), "\n")+1 > MaxThinkingLines
 }
 
 // renderThinkingBlock renders reasoning text as the muted "✦" block shared by
@@ -307,9 +327,10 @@ func thinkingGutter(showIcon bool, frame int) string {
 // the star frames while streaming; frame <= 0 keeps it static. With md set the
 // reasoning is laid out as markdown (then re-toned muted); without it, a plain
 // muted wrap — the live streaming tail passes nil to stay cheap, matching the
-// content tail.
-func renderThinkingBlock(thinking string, showIcon bool, frame int, width int, md *MDRenderer) string {
-	body := mutedThinkingBody(thinking, width, md)
+// content tail. When expanded is false and lines exceed MaxThinkingLines, the
+// output is capped at MaxThinkingLines with a summary line showing hidden count.
+func renderThinkingBlock(thinking string, showIcon bool, frame int, width int, md *MDRenderer, expanded bool) string {
+	body := mutedThinkingBody(thinking, width, md, expanded)
 	if strings.TrimSpace(xansi.Strip(body)) == "" {
 		return ""
 	}
@@ -320,7 +341,9 @@ func renderThinkingBlock(thinking string, showIcon bool, frame int, width int, m
 // then flattens it to the single muted thinking tone: headings, lists and tables
 // keep their structure but read as de-emphasized reasoning instead of a raw
 // "###" / "| |" dump. Without a renderer it falls back to a plain muted wrap.
-func mutedThinkingBody(thinking string, width int, md *MDRenderer) string {
+// When expanded is false and reasoning exceeds MaxThinkingLines, it truncates
+// to MaxThinkingLines and appends a dimmed summary hint line.
+func mutedThinkingBody(thinking string, width int, md *MDRenderer, expanded bool) string {
 	var text string
 	if md != nil {
 		if rendered, err := md.Render(thinking); err == nil {
@@ -331,8 +354,17 @@ func mutedThinkingBody(thinking string, width int, md *MDRenderer) string {
 		wrapWidth := contentWrapWidth(width)
 		text = lipgloss.NewStyle().Width(wrapWidth).Render(thinking)
 	}
-	var lines []string
+	var rawLines []string
 	for line := range strings.SplitSeq(strings.Trim(text, "\n"), "\n") {
+		rawLines = append(rawLines, line)
+	}
+	if !expanded && len(rawLines) > MaxThinkingLines {
+		hidden := len(rawLines) - MaxThinkingLines
+		rawLines = rawLines[:MaxThinkingLines]
+		rawLines = append(rawLines, fmt.Sprintf("⋯ (+%d lines, ctrl+o to expand)", hidden))
+	}
+	var lines []string
+	for _, line := range rawLines {
 		if strings.TrimSpace(line) == "" {
 			lines = append(lines, "")
 		} else {
@@ -365,7 +397,7 @@ func RenderCommittedThinkingBlock(thinking string, showIcon bool, width int, md 
 	if strings.TrimSpace(thinking) == "" {
 		return ""
 	}
-	return renderThinkingBlock(thinking, showIcon, 0, width, md)
+	return renderThinkingBlock(thinking, showIcon, 0, width, md, false)
 }
 
 // RenderCommittedContentBlock renders one or more completed markdown blocks of
@@ -394,10 +426,16 @@ func RenderAssistantMessage(params AssistantParams) string {
 
 	// The first content of a turn leads with "● "; once a block has been
 	// committed the bullet is spent and the remainder aligns under a gutter.
-	// While streaming, the active tail shows the spinner in the bullet slot.
+	// While streaming, the active tail shows the spinner in the bullet slot,
+	// except during the initial thinking phase where the text itself shimmers.
+	isThinkingPlaceholder := params.Content == "" && len(params.ToolCalls) == 0 && params.Thinking == "" && !params.BulletEmitted
 	aiIcon := contentGutter(!params.BulletEmitted)
 	if params.StreamActive && params.IsLast {
-		aiIcon = aiPromptStyle.Render(params.SpinnerView + " ")
+		if isThinkingPlaceholder {
+			aiIcon = ""
+		} else {
+			aiIcon = aiPromptStyle.Render(params.SpinnerView + " ")
+		}
 	}
 
 	interrupted := false
@@ -421,7 +459,7 @@ func RenderAssistantMessage(params AssistantParams) string {
 		if params.StreamActive && params.IsLast {
 			frame = params.Frame
 		}
-		sb.WriteString(renderThinkingBlock(params.Thinking, !params.ThinkingEmitted, frame, params.Width, thinkMD) + "\n\n")
+		sb.WriteString(renderThinkingBlock(params.Thinking, !params.ThinkingEmitted, frame, params.Width, thinkMD, params.ThinkingExpanded) + "\n\n")
 	}
 
 	content := formatAssistantContent(params)
@@ -443,7 +481,7 @@ func formatAssistantContent(params AssistantParams) string {
 			return ThinkingStyle.Render(getToolExecutionDesc(params.ExecutingTool))
 		}
 		if !params.BulletEmitted {
-			return ThinkingStyle.Render("Thinking...")
+			return kit.ShimmerText("Thinking...", params.Frame)
 		}
 		// BulletEmitted: content is already streaming to scrollback block by
 		// block — fall through so the momentary gap between committed blocks
