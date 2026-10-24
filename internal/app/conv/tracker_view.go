@@ -18,10 +18,10 @@ import (
 const maxVisibleItems = 8
 
 // trackerPulseTicks is the number of spinner frames per ●/◌ swap of an
-// in-progress item. At ~360ms per frame this gives a ~1.1s breathe — calmer
+// in-progress item. At ~90ms per frame, 12 ticks make a ~1.1s breathe — calmer
 // than the agent icon's faster blink (cf. agentBlinkTicks in tool_render.go),
 // suiting the tracker's quieter role.
-const trackerPulseTicks = 3
+const trackerPulseTicks = 12
 
 // TrackerListParams holds the parameters for rendering a tracker list.
 type TrackerListParams struct {

@@ -40,15 +40,17 @@ func ShimmerTextWithColors(text string, frame int, baseColor, peakColor Adaptive
 		return lipgloss.NewStyle().Foreground(baseColor).Render(text)
 	}
 
-	// Ping-pong index calculation: 0 -> n-1 -> 0
-	cycle := 2 * (n - 1)
-	idx := frame % cycle
+	// Smooth ping-pong wave: each frame advances the wave center by 0.5 characters
+	// so the gradient sweeps with fluid sub-character resolution without jerky jumps.
+	maxPos := float64(n - 1)
+	totalSteps := 4 * (n - 1)
+	idx := frame % totalSteps
 	if idx < 0 {
-		idx += cycle
+		idx += totalSteps
 	}
-	pos := idx
-	if pos >= n {
-		pos = 2*(n-1) - pos
+	pos := float64(idx) * 0.5
+	if pos > maxPos {
+		pos = 2*maxPos - pos
 	}
 
 	trueColor := isTrueColorSupported()
@@ -59,7 +61,7 @@ func ShimmerTextWithColors(text string, frame int, baseColor, peakColor Adaptive
 
 	var sb strings.Builder
 	for i, r := range runes {
-		dist := math.Abs(float64(i - pos))
+		dist := math.Abs(float64(i) - pos)
 		if trueColor && len(palette) == 11 {
 			factor := math.Max(0, 1.0-dist/2.5)
 			step := int(math.Round(factor * 10))
@@ -72,9 +74,9 @@ func ShimmerTextWithColors(text string, frame int, baseColor, peakColor Adaptive
 		} else {
 			// Non-truecolor fallback: bold at center, normal at neighbor, faint elsewhere.
 			switch {
-			case dist < 0.5:
+			case dist < 0.75:
 				sb.WriteString(lipgloss.NewStyle().Foreground(peakColor).Bold(true).Render(string(r)))
-			case dist < 1.5:
+			case dist < 1.75:
 				sb.WriteString(lipgloss.NewStyle().Foreground(baseColor).Render(string(r)))
 			default:
 				sb.WriteString(lipgloss.NewStyle().Foreground(baseColor).Faint(true).Render(string(r)))

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -235,6 +236,36 @@ func TestFlushStreamingBlocksFlushesTrailingThinkingOnContent(t *testing.T) {
 	if msg.ThinkingCommittedLen != len(msg.Thinking) {
 		t.Fatalf("thinking should be fully committed once content starts, got %d/%d",
 			msg.ThinkingCommittedLen, len(msg.Thinking))
+	}
+}
+
+func TestFlushStreamingBlocksMultiParagraphThinkingCapsAt7Lines(t *testing.T) {
+	var paragraphs []string
+	for p := 1; p <= 5; p++ {
+		paragraphs = append(paragraphs, fmt.Sprintf("paragraph %d line a\nparagraph %d line b", p, p))
+	}
+	thinking := strings.Join(paragraphs, "\n\n")
+
+	m := flushTestModel(core.ChatMessage{
+		Role:     core.RoleAssistant,
+		Thinking: thinking,
+		Content:  "Here is answer",
+	})
+
+	applyFlush(t, m, m.FlushStreamingBlocks())
+
+	if len(m.chat.renderedBlocks) < 1 {
+		t.Fatal("expected at least 1 committed block in chat")
+	}
+	foundHint := false
+	for _, block := range m.chat.renderedBlocks {
+		if strings.Contains(block, "ctrl+o to expand") {
+			foundHint = true
+			break
+		}
+	}
+	if !foundHint {
+		t.Fatalf("expected committed thinking block to be capped at 7 lines with ctrl+o hint, got blocks:\n%v", m.chat.renderedBlocks)
 	}
 }
 

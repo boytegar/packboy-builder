@@ -111,6 +111,7 @@ type ChatMessage struct {
 	ToolResult        *ToolResult
 	ToolCallsExpanded bool // UI: the assistant's tool-call block is expanded
 	Expanded          bool // UI: the tool-result block is expanded
+	ThinkingExpanded  bool // UI: the assistant's thinking/reasoning block is expanded
 
 	// Decision is the auto-review judge's decision for the tool call this message
 	// carries the result of — set only on a RoleUser/ToolResult message whose

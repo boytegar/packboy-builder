@@ -206,11 +206,14 @@ func (m *ConversationModel) MarkLastInterrupted() {
 // place, so they stay frozen as last drawn.
 
 func (m *ConversationModel) ToggleMostRecentExpandable() {
-	for i := len(m.Messages) - 1; i >= m.CommittedCount; i-- {
+	for i := len(m.Messages) - 1; i >= 0; i-- {
 		msg := &m.Messages[i]
 		switch {
 		case msg.ToolResult != nil:
 			msg.Expanded = !msg.Expanded
+			return
+		case HasCollapsibleThinking(msg.Thinking):
+			msg.ThinkingExpanded = !msg.ThinkingExpanded
 			return
 		case len(msg.ToolCalls) > 0:
 			msg.ToolCallsExpanded = !msg.ToolCallsExpanded
@@ -221,20 +224,24 @@ func (m *ConversationModel) ToggleMostRecentExpandable() {
 
 func (m *ConversationModel) ToggleAllExpandable() {
 	anyExpanded := false
-	for i := m.CommittedCount; i < len(m.Messages); i++ {
+	for i := 0; i < len(m.Messages); i++ {
 		msg := m.Messages[i]
 		if (msg.ToolResult != nil && msg.Expanded) ||
-			(len(msg.ToolCalls) > 0 && msg.ToolCallsExpanded) {
+			(len(msg.ToolCalls) > 0 && msg.ToolCallsExpanded) ||
+			(HasCollapsibleThinking(msg.Thinking) && msg.ThinkingExpanded) {
 			anyExpanded = true
 			break
 		}
 	}
-	for i := m.CommittedCount; i < len(m.Messages); i++ {
+	for i := 0; i < len(m.Messages); i++ {
 		if m.Messages[i].ToolResult != nil {
 			m.Messages[i].Expanded = !anyExpanded
 		}
 		if len(m.Messages[i].ToolCalls) > 0 {
 			m.Messages[i].ToolCallsExpanded = !anyExpanded
+		}
+		if HasCollapsibleThinking(m.Messages[i].Thinking) {
+			m.Messages[i].ThinkingExpanded = !anyExpanded
 		}
 	}
 }

@@ -92,10 +92,13 @@ func (m *model) FlushStreamingBlocks() []tea.Cmd {
 		return nil
 	}
 
-	// Once content starts, flush thinking's trailing paragraph too (it has no
-	// terminating blank line, but reasoning is done).
-	thinkingEnd := conv.CompletedBlockBoundary(msg.Thinking)
-	if len(msg.Content) > 0 {
+	// Reasoning stays in the live view (capped at MaxThinkingLines) until reasoning
+	// finishes — signaled by content starting, a tool call arriving, or stream completion.
+	// This prevents streaming flushes from fragmenting thinking into multiple un-capped blocks.
+	thinkingEnd := 0
+	if len(msg.Content) > 0 || len(msg.ToolCalls) > 0 {
+		thinkingEnd = len(msg.Thinking)
+	} else if conv.CompletedBlockBoundary(msg.Thinking) > 0 && !m.conv.Stream.Active {
 		thinkingEnd = len(msg.Thinking)
 	}
 	contentEnd := conv.CompletedBlockBoundary(msg.Content)

@@ -300,10 +300,12 @@ func (m *model) handleCtrlOSingleTick() tea.Cmd {
 	}
 	m.userInput.LastCtrlO = time.Time{}
 	m.conv.ToggleMostRecentExpandable()
+	m.reflowCommitted()
 	return nil
 }
 
 func (m *model) expandCollapseAll() tea.Cmd {
 	m.conv.ToggleAllExpandable()
+	m.reflowCommitted()
 	return nil
 }

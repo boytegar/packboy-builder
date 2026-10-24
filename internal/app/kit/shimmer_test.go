@@ -56,11 +56,11 @@ func TestShimmerTextFallbackNoColor(t *testing.T) {
 
 func TestShimmerTextAnimationCycle(t *testing.T) {
 	text := "Thinking..."
-	// With 11 runes, cycle is 2 * (11 - 1) = 20 frames.
+	// With 11 runes and 0.5-char resolution, cycle is 4 * (11 - 1) = 40 frames.
 	f0 := ShimmerText(text, 0)
 	f1 := ShimmerText(text, 1)
 	f10 := ShimmerText(text, 10)
-	f20 := ShimmerText(text, 20)
+	f40 := ShimmerText(text, 40)
 
 	if f0 == f1 {
 		t.Errorf("frame 0 and frame 1 should have different render styles")
@@ -68,9 +68,7 @@ func TestShimmerTextAnimationCycle(t *testing.T) {
 	if f0 == f10 {
 		t.Errorf("frame 0 and frame 10 should have different render styles")
 	}
-	if f0 != f20 {
-		t.Errorf("frame 20 (full cycle) should match frame 0 style")
+	if f0 != f40 {
+		t.Errorf("frame 40 (full cycle) should match frame 0 style")
 	}
 }
-
-

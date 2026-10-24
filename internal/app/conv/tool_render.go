@@ -1492,9 +1492,9 @@ func configuredAgentColor(agent agentInput, colors map[string]string) string {
 }
 
 // agentBlinkTicks is the number of spinner ticks per ● / ○ swap.
-// One spinner tick is ~360ms (see newFrameClock in model.go), so 2 ticks
+// One spinner tick is ~90ms (see newFrameClock in model.go), so 8 ticks
 // gives the familiar ~720ms blink.
-const agentBlinkTicks = 2
+const agentBlinkTicks = 8
 
 func agentIcon(tick int) string {
 	if (tick/agentBlinkTicks)%2 == 0 {
