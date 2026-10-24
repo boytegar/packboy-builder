@@ -296,8 +296,7 @@ func (s *TokenLimitSelector) renderTargets(panel kit.Panel) string {
 		cur := t.currentOverride()
 		meta := "unset"
 		if cur.InputTokenLimit > 0 || cur.OutputTokenLimit > 0 {
-			meta = fmt.Sprintf("in %s · out %s",
-				kit.FormatTokenCount(cur.InputTokenLimit), kit.FormatTokenCount(cur.OutputTokenLimit))
+			meta = fmt.Sprintf("in %d · out %d", cur.InputTokenLimit, cur.OutputTokenLimit)
 		}
 		line := kit.FormatAlignedRow("", t.label(), 22, kit.DimStyle().Render(meta))
 		sb.WriteString(kit.RenderSelectableRow(line, i == s.nav.Selected))
@@ -310,7 +309,8 @@ func (s *TokenLimitSelector) renderEditor(panel kit.Panel) string {
 	var sb strings.Builder
 	accent := lipgloss.NewStyle().Foreground(kit.CurrentTheme.Accent)
 	sb.WriteString(accent.Render(s.target.label()))
-	sb.WriteString(kit.DimStyle().Render(" — limits for " + s.target.describe() + ".\n\n"))
+	sb.WriteString(kit.DimStyle().Render(" — limits for " + s.target.describe() + "."))
+	sb.WriteString("\n\n")
 	for _, f := range []tokenLimitField{fieldInput, fieldOutput} {
 		label := "Input tokens"
 		if f == fieldOutput {

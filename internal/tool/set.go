@@ -24,7 +24,6 @@ var parentOnlyTools = map[string]bool{
 	ToolTaskCreate: true,
 	ToolTaskUpdate: true,
 	ToolTaskGet:    true,
-	ToolCron:       true,
 }
 
 // IsParentOnlyTool reports whether the tool is reserved for the main

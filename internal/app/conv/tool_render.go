@@ -351,7 +351,7 @@ func renderNestedMultiFileChanges(details toolresult.MultiFileChangeDetails, wid
 	}
 	var sb strings.Builder
 	for _, file := range details.Files {
-		sb.WriteString(renderNestedToolBodyLine(file.Path))
+		sb.WriteString(renderNestedToolBodyLine(tool.ElidePath(file.Path)))
 		block, hidden := renderStoredFileDiffIndented(file.UnifiedDiff, width, maxInlineDiffLines, nestedBodyPrefix)
 		sb.WriteString(block)
 		if file.TruncatedDiffLines > 0 {
