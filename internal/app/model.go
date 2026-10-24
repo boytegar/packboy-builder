@@ -60,6 +60,7 @@ type model struct {
 	services        services             // Domain service singletons, injected at construction
 	chat            *chatView            // alt-screen chat viewport + render cache (see model_viewport.go)
 	learnedStores   *learnedStoreContext // live cwd/settings source for /evolve inventories
+	splash          *splashModel         // startup pixelated splash screen
 
 	// welcomePending marks the startup splash as not yet frozen into scrollback.
 	// While set, the splash renders live above the input (visible from launch
@@ -184,6 +185,9 @@ func (m *model) Init() tea.Cmd {
 		trigger.StartAsyncHookTicker(),
 		awaitMainNotice(m.mainNotices),
 		awaitSelfLearnStart(m.selfLearnStarts),
+	}
+	if m.splash != nil && m.splash.IsActive() {
+		cmds = append(cmds, m.splash.Init())
 	}
 	if m.env.InitialPrompt != "" {
 		prompt := m.env.InitialPrompt

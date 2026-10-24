@@ -64,7 +64,11 @@ type pasteHandler interface {
 // order: the docked modals win over the slash-command pickers. At most one is
 // active at a time; activeOverlay returns the first that reports IsActive().
 func (m *model) overlayPanels() []overlayPanel {
-	return []overlayPanel{
+	panels := make([]overlayPanel, 0, 18)
+	if m.splash != nil && m.splash.IsActive() {
+		panels = append(panels, m.splash)
+	}
+	panels = append(panels,
 		m.conv.Modal.Question, // docked modals (rendered between separators)
 		&m.userInput.Approval,
 		&m.userInput.Secret,
@@ -82,7 +86,8 @@ func (m *model) overlayPanels() []overlayPanel {
 		&m.userInput.Autopilot,
 		&m.userInput.Evolve,
 		&m.userInput.TokenLimit,
-	}
+	)
+	return panels
 }
 
 // activeOverlay returns the foreground panel, if any.
@@ -106,6 +111,12 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if c, ok := m.routeKeypress(msg); ok {
 			return m, c
 		}
+	case splashTickMsg:
+		if m.splash != nil && m.splash.IsActive() {
+			cmd := m.splash.Update(msg)
+			return m, cmd
+		}
+		return m, nil
 	case tea.PasteMsg:
 		// Route paste to the foreground overlay, mirroring routeKeypress.
 		// When an overlay owns the screen but can't take paste, drop it so
