@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   build:
@@ -79,15 +80,24 @@ jobs:
             make release
           fi
 
+      - name: Cleanup old artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate repos/${{ github.repository }}/actions/artifacts \
+            --jq '.artifacts[].id' | \
+            xargs -r -I {} gh api --method DELETE repos/${{ github.repository }}/actions/artifacts/{} || true
+
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: packboy-builder-binaries
           path: |
             bin/packboy-builder_*.tar.gz
             bin/packboy-builder_*.zip
             bin/pcb_*
-          retention-days: 30
+          retention-days: 1
 
       - name: Publish Release Assets
         if: steps.release_info.outputs.should_release == 'true'
