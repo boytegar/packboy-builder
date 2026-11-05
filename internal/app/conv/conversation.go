@@ -1,17 +1,28 @@
 package conv
 
 import (
+	"strings"
+
 	"github.com/boytegar/packboy-builder/internal/core"
 )
 
 type StreamState struct {
 	Active       bool
 	BuildingTool string
+	contentBuf   strings.Builder
+	thinkingBuf  strings.Builder
 }
 
 func (s *StreamState) Stop() {
 	s.Active = false
 	s.BuildingTool = ""
+	s.contentBuf.Reset()
+	s.thinkingBuf.Reset()
+}
+
+func (s *StreamState) ResetBuffers() {
+	s.contentBuf.Reset()
+	s.thinkingBuf.Reset()
 }
 
 type IndexingState struct {
@@ -52,6 +63,7 @@ func (m *ConversationModel) Append(msg core.ChatMessage) {
 func (m *ConversationModel) Clear() {
 	m.Messages = []core.ChatMessage{}
 	m.CommittedCount = 0
+	m.Stream.Stop()
 }
 
 func (m *ConversationModel) AddNotice(content string) {
@@ -73,10 +85,26 @@ func (m *ConversationModel) AppendToLast(text, thinking string) {
 		return
 	}
 	if thinking != "" {
-		m.Messages[idx].Thinking += thinking
+		if m.Stream.Active {
+			if m.Stream.thinkingBuf.Len() == 0 && len(m.Messages[idx].Thinking) > 0 {
+				m.Stream.thinkingBuf.WriteString(m.Messages[idx].Thinking)
+			}
+			m.Stream.thinkingBuf.WriteString(thinking)
+			m.Messages[idx].Thinking = m.Stream.thinkingBuf.String()
+		} else {
+			m.Messages[idx].Thinking += thinking
+		}
 	}
 	if text != "" {
-		m.Messages[idx].Content += text
+		if m.Stream.Active {
+			if m.Stream.contentBuf.Len() == 0 && len(m.Messages[idx].Content) > 0 {
+				m.Stream.contentBuf.WriteString(m.Messages[idx].Content)
+			}
+			m.Stream.contentBuf.WriteString(text)
+			m.Messages[idx].Content = m.Stream.contentBuf.String()
+		} else {
+			m.Messages[idx].Content += text
+		}
 	}
 }
 
@@ -152,6 +180,7 @@ func (m *ConversationModel) DropStreamingAssistant() {
 	}
 	if m.Messages[n-1].Role == core.RoleAssistant {
 		m.Messages = m.Messages[:n-1]
+		m.Stream.ResetBuffers()
 	}
 }
 

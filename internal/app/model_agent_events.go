@@ -136,6 +136,7 @@ func (m *model) OnTurnEnd(result core.Result) tea.Cmd {
 	}
 	m.skillUsedThisTurn = false
 	m.evolveRequestedThisTurn = false
+	m.forceViewRender = true
 	log.QueueLog("OnTurnEnd: starting queueLen=%d", m.userInput.Queue.Len())
 	commitCmds := m.CommitMessages()
 
@@ -196,6 +197,7 @@ func (m *model) OnAgentStop(err error) tea.Cmd {
 	}
 	m.conv.AgentToUI.DrainPendingQuestions()
 	m.conv.Modal.Question.Hide()
+	m.forceViewRender = true
 	commitCmds := m.CommitMessages()
 	m.StopAgentSession()
 	// An unattended run must survive a failed turn: schedule the copilot to look

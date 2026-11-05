@@ -12,6 +12,9 @@ type recordingExecutor struct {
 	configOK          bool
 	resolvedConfig    any
 	runReq            tool.AgentExecRequest
+	canSpawnWrite     bool
+	permMode          string
+	allowWrite        bool
 }
 
 func (e *recordingExecutor) Run(_ context.Context, req tool.AgentExecRequest) (*tool.AgentExecResult, error) {
@@ -27,17 +30,26 @@ func (e *recordingExecutor) GetAgentConfig(name string) (tool.AgentConfigInfo, b
 	if !e.configOK {
 		return tool.AgentConfigInfo{}, false
 	}
-	return tool.AgentConfigInfo{Name: name, PermissionMode: "default"}, true
+	mode := e.permMode
+	if mode == "" {
+		mode = "default"
+	}
+	return tool.AgentConfigInfo{Name: name, PermissionMode: mode, AllowWrite: e.allowWrite}, true
 }
 func (e *recordingExecutor) ResolveAgentSelection(name string) (tool.AgentConfigInfo, any, bool) {
 	e.selectedAgentName = name
 	if !e.configOK {
 		return tool.AgentConfigInfo{}, nil, false
 	}
-	return tool.AgentConfigInfo{Name: name, PermissionMode: "default"}, e.resolvedConfig, true
+	mode := e.permMode
+	if mode == "" {
+		mode = "default"
+	}
+	return tool.AgentConfigInfo{Name: name, PermissionMode: mode, AllowWrite: e.allowWrite}, e.resolvedConfig, true
 }
 func (e *recordingExecutor) GetParentModelID() string                              { return "parent-model" }
 func (e *recordingExecutor) SwapRunModelByName(_ context.Context, _, _ string) int { return 0 }
+func (e *recordingExecutor) CanSpawnWriteSubagent() bool                           { return e.canSpawnWrite }
 
 func TestAgentToolUsesOptionalName(t *testing.T) {
 	executor := &recordingExecutor{configOK: true}
@@ -131,5 +143,108 @@ func TestAgentToolAcceptsUnknownNameAsDisplayLabel(t *testing.T) {
 	}
 	if executor.runReq.Agent != "autopilot-suggestion" || executor.runReq.ResolvedAgentConfig != fallbackConfig {
 		t.Fatalf("execution request = %#v", executor.runReq)
+	}
+}
+
+func TestAgentToolDefaultModeBlocksEditMode(t *testing.T) {
+	executor := &recordingExecutor{configOK: true, canSpawnWrite: false, permMode: "explore"}
+	agentTool := NewAgentTool()
+	agentTool.SetExecutor(executor)
+
+	params := map[string]any{
+		"name":        "explorer",
+		"description": "Exploration task",
+		"prompt":      "Investigate codebase",
+		"mode":        "edit",
+	}
+
+	_, err := agentTool.PreparePermission(context.Background(), params, ".")
+	if err == nil {
+		t.Fatal("PreparePermission() should fail with edit mode in default mode")
+	}
+	if err.Error() != tool.ErrDefaultModeExploreOnly {
+		t.Fatalf("PreparePermission() error = %q, want %q", err.Error(), tool.ErrDefaultModeExploreOnly)
+	}
+
+	res := agentTool.Execute(context.Background(), params, ".")
+	if res.Success {
+		t.Fatal("Execute() should fail with edit mode in default mode")
+	}
+	if res.Error != tool.ErrDefaultModeExploreOnly {
+		t.Fatalf("Execute() error = %q, want %q", res.Error, tool.ErrDefaultModeExploreOnly)
+	}
+}
+
+func TestAgentToolDefaultModeBlocksWriteCapableAgent(t *testing.T) {
+	executor := &recordingExecutor{configOK: true, canSpawnWrite: false, permMode: "acceptEdits", allowWrite: true}
+	agentTool := NewAgentTool()
+	agentTool.SetExecutor(executor)
+
+	params := map[string]any{
+		"name":        "implementer",
+		"description": "Implement feature",
+		"prompt":      "Write the code",
+	}
+
+	_, err := agentTool.PreparePermission(context.Background(), params, ".")
+	if err == nil {
+		t.Fatal("PreparePermission() should fail for write-capable agent in default mode")
+	}
+	if err.Error() != tool.ErrDefaultModeExploreOnly {
+		t.Fatalf("PreparePermission() error = %q, want %q", err.Error(), tool.ErrDefaultModeExploreOnly)
+	}
+
+	res := agentTool.Execute(context.Background(), params, ".")
+	if res.Success {
+		t.Fatal("Execute() should fail for write-capable agent in default mode")
+	}
+	if res.Error != tool.ErrDefaultModeExploreOnly {
+		t.Fatalf("Execute() error = %q, want %q", res.Error, tool.ErrDefaultModeExploreOnly)
+	}
+}
+
+func TestAgentToolDefaultModeAllowsExploreSubagent(t *testing.T) {
+	executor := &recordingExecutor{configOK: true, canSpawnWrite: false, permMode: "explore", allowWrite: false}
+	agentTool := NewAgentTool()
+	agentTool.SetExecutor(executor)
+
+	params := map[string]any{
+		"name":        "explorer",
+		"description": "Explore code",
+		"prompt":      "Find references",
+		"mode":        "explore",
+	}
+
+	_, err := agentTool.PreparePermission(context.Background(), params, ".")
+	if err != nil {
+		t.Fatalf("PreparePermission() should succeed for explore subagent: %v", err)
+	}
+
+	res := agentTool.Execute(context.Background(), params, ".")
+	if !res.Success {
+		t.Fatalf("Execute() should succeed for explore subagent: %s", res.Error)
+	}
+}
+
+func TestAgentToolSwarmModeAllowsWriteSubagent(t *testing.T) {
+	executor := &recordingExecutor{configOK: true, canSpawnWrite: true, permMode: "acceptEdits", allowWrite: true}
+	agentTool := NewAgentTool()
+	agentTool.SetExecutor(executor)
+
+	params := map[string]any{
+		"name":        "implementer",
+		"description": "Implement feature",
+		"prompt":      "Write the code",
+		"mode":        "edit",
+	}
+
+	_, err := agentTool.PreparePermission(context.Background(), params, ".")
+	if err != nil {
+		t.Fatalf("PreparePermission() should succeed in swarm mode: %v", err)
+	}
+
+	res := agentTool.Execute(context.Background(), params, ".")
+	if !res.Success {
+		t.Fatalf("Execute() should succeed in swarm mode: %s", res.Error)
 	}
 }

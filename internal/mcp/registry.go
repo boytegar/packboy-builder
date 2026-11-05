@@ -224,6 +224,9 @@ func NewRegistryForTest(configs map[string]ServerConfig) *Registry {
 // NewRegistry creates a new MCP registry
 func NewRegistry(cwd string) (*Registry, error) {
 	loader := NewConfigLoader(cwd)
+	if err := loader.EnsureProjectMCP(); err != nil {
+		log.Logger().Warn("failed to ensure project MCP config", zap.Error(err))
+	}
 	configs, err := loader.LoadAll()
 	if err != nil {
 		return nil, fmt.Errorf("failed to load MCP configs: %w", err)
@@ -267,6 +270,27 @@ func (r *Registry) Reload() error {
 	r.configs = configs
 	r.mu.Unlock()
 	return nil
+}
+
+// GetMode returns the current active MCP mode.
+func (r *Registry) GetMode() Mode {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if r.loader == nil {
+		return ModeLocal
+	}
+	return r.loader.GetMode()
+}
+
+// SetMode sets the MCP mode (local or global) and reloads configurations.
+func (r *Registry) SetMode(mode Mode) error {
+	if r.loader == nil {
+		return fmt.Errorf("no loader configured")
+	}
+	if err := r.loader.SetMode(mode); err != nil {
+		return err
+	}
+	return r.Reload()
 }
 
 func (r *Registry) mergePluginMCPConfigs(configs map[string]ServerConfig) map[string]ServerConfig {

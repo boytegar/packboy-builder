@@ -54,6 +54,9 @@ func HandleMCPCommand(ctx context.Context, selector *MCPSelector, width, height 
 	case "list", "status":
 		r, err := handleMCPList(selector.registry)
 		return r, nil, err
+	case "mode":
+		r, err := handleMCPMode(selector, parts[1:])
+		return r, nil, err
 	default:
 		r, err := handleMCPConnect(selector.registry, ctx, subCmd)
 		return r, nil, err
@@ -103,8 +106,25 @@ func handleMCPList(reg *coremcp.Registry) (string, error) {
 	sb.WriteString("  /mcp connect <name>     Connect to server\n")
 	sb.WriteString("  /mcp disconnect <name>  Disconnect from server\n")
 	sb.WriteString("  /mcp reconnect <name>   Reconnect to server\n")
+	sb.WriteString("  /mcp mode [global|local] View or switch MCP mode\n")
 
 	return sb.String(), nil
+}
+
+func handleMCPMode(selector *MCPSelector, args []string) (string, error) {
+	if len(args) == 0 {
+		mode := selector.registry.GetMode()
+		return fmt.Sprintf("Current MCP mode: %s\n\nUse `/mcp mode local` or `/mcp mode global` to change.", mode), nil
+	}
+	targetMode := coremcp.Mode(strings.ToLower(args[0]))
+	if targetMode != coremcp.ModeLocal && targetMode != coremcp.ModeGlobal {
+		return "", fmt.Errorf("invalid MCP mode: %s (must be 'local' or 'global')", args[0])
+	}
+	if err := selector.registry.SetMode(targetMode); err != nil {
+		return "", fmt.Errorf("failed to set MCP mode: %w", err)
+	}
+	selector.refreshServers()
+	return fmt.Sprintf("Switched MCP mode to: %s", targetMode), nil
 }
 
 func handleMCPEdit(reg *coremcp.Registry, name string) (string, *coremcp.EditInfo, error) {

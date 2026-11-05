@@ -70,6 +70,9 @@ func (t *AgentTool) PreparePermission(ctx context.Context, params map[string]any
 	if !ok {
 		return nil, fmt.Errorf("unknown or disabled agent: %s", agentName)
 	}
+	if !t.executor.CanSpawnWriteSubagent() && tool.IsWriteSubagent(mode, config) {
+		return nil, fmt.Errorf("%s", tool.ErrDefaultModeExploreOnly)
+	}
 	if params == nil {
 		params = make(map[string]any)
 	}
@@ -178,7 +181,18 @@ func (t *AgentTool) execute(ctx context.Context, params map[string]any, cwd stri
 		return toolresult.NewErrorResult(t.Name(), "agent executor not configured")
 	}
 
+	config, resolvedConfig, ok := t.executor.ResolveAgentSelection(agentName)
+	if !ok {
+		return toolresult.NewErrorResult(t.Name(), fmt.Sprintf("unknown or disabled agent: %s", agentName))
+	}
+	if !t.executor.CanSpawnWriteSubagent() && tool.IsWriteSubagent(mode, config) {
+		return toolresult.NewErrorResult(t.Name(), tool.ErrDefaultModeExploreOnly)
+	}
+
 	resolvedAgentConfig, _ := params["_resolvedAgentConfig"]
+	if resolvedAgentConfig == nil {
+		resolvedAgentConfig = resolvedConfig
+	}
 	// Build request — subagents always start with fresh context. Parent agent
 	// is responsible for putting all needed background into Prompt.
 	req := tool.AgentExecRequest{

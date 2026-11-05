@@ -42,6 +42,7 @@ type Executor struct {
 	cwd                        string
 	parentModelID              string // Parent conversation's model ID (used when inheriting)
 	parentPermissionModeGetter func() PermissionMode
+	parentOperationModeGetter  func() setting.OperationMode
 	hooks                      hook.Handler
 	sessionStore               SubagentSessionStore // Optional: when set, subagent sessions are persisted
 	parentSessionID            string               // Parent session ID for linking subagent sessions
@@ -126,6 +127,24 @@ func NewExecutor(llmProvider llm.Provider, cwd string, parentModelID string, hoo
 // after the executor was configured, including entering bypass mode.
 func (e *Executor) SetParentPermissionMode(getMode func() PermissionMode) {
 	e.parentPermissionModeGetter = getMode
+}
+
+// SetParentOperationMode provides the parent session's live operation mode.
+func (e *Executor) SetParentOperationMode(getMode func() setting.OperationMode) {
+	e.parentOperationModeGetter = getMode
+}
+
+// CanSpawnWriteSubagent reports whether write/edit subagents are permitted in the current mode.
+// Only Swarm mode allows write subagents.
+func (e *Executor) CanSpawnWriteSubagent() bool {
+	if e.parentOperationModeGetter != nil {
+		return e.parentOperationModeGetter() == setting.ModeSwarm
+	}
+	if e.parentPermissionModeGetter != nil {
+		perm := e.currentParentPermissionMode()
+		return perm == PermissionAcceptEdits || perm == PermissionBypass
+	}
+	return false
 }
 
 func (e *Executor) currentParentPermissionMode() PermissionMode {

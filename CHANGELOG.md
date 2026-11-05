@@ -3,6 +3,33 @@
 All notable changes to Packboy Builder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [v1.23.19] - 2026-11-05
+
+### Added
+- MCP:
+  - Project vs Global MCP configuration mode (`ModeLocal` vs `ModeGlobal`): strict isolation between project (`.pcb/mcp.json`) and global user (`~/.pcb/mcp.json`) servers (`internal/mcp/config.go`, `internal/mcp/registry.go`).
+  - First-run MCP auto-initialization (`EnsureProjectMCP`): creates `.pcb/mcp.json` with mode `local` copying servers from global config if available.
+  - CLI command `pcb mcp mode [global|local]` to check or switch MCP configuration mode (`cmd/pcb/mcp.go`).
+  - Slash command `/mcp mode [global|local]` to view or set mode directly in chat (`internal/app/input/on_mcp_command.go`).
+  - Interactive mode toggle in `/mcp` picker: press `m` to toggle between `local` and `global` mode with live status display (`internal/app/input/on_mcp.go`, `internal/app/input/on_mcp_view.go`).
+- Subagent Architecture:
+  - Context retrieval protocol: tiered search rules (Tier 1 CodeGraph/Engram/LSP query tools, Tier 2 prompt target files fallback, Tier 3 fail-fast after 2 misses) to eliminate blind exploration loops (`internal/subagent/builtin.go`).
+  - Mode-aware agent directory filtering: dynamically filters out write/edit-capable subagents in default/normal operation mode (`internal/subagent/registry.go`).
+
+### Changed
+- Agent Security & Execution Boundaries:
+  - Enforced strict explore-only subagents in default mode: write/edit subagents (`implementer`, `tester`, `worker`, `mode: edit`) are rejected with actionable error guiding users to use direct file/system tools or switch to swarm mode (`internal/tool/agent/agent.go`, `internal/subagent/executor.go`).
+  - Dynamic `Agent` tool schema: tailored descriptions and parameter specs for default mode vs swarm mode (`internal/tool/agent/schema.go`).
+  - Uncapped `explorer` subagent `max_steps` to prevent premature step exhaustion during investigations (`internal/subagent/builtin.go`).
+- Stream Rendering & Performance:
+  - Throttled TUI view re-renders during active LLM token streaming to ~20 FPS (50ms interval) with instant bypass on user input/resize/keys, reducing terminal redraw CPU and memory overhead (`internal/app/view.go`, `internal/app/model.go`, `internal/app/update.go`).
+  - Optimized streaming markdown block boundary detector (`CompletedBlockBoundary`) to a zero-allocation single-pass scanner (`internal/app/conv/markdown.go`).
+  - Optimized conversation streaming buffers (`AppendToLast`) using `strings.Builder` to eliminate heap reallocations (`internal/app/conv/conversation.go`).
+
+### Fixed
+- Terminal UX:
+  - Ctrl+C handling: pressing Ctrl+C on an empty conversation immediately exits the application rather than clearing an already empty session (`internal/app/update_keys.go`).
+
 ## [v1.23.18] - 2026-10-25
 
 ### Added

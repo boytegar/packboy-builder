@@ -196,7 +196,7 @@ func (m *model) buildAgentParams() agent.BuildParams {
 		CWD:     m.env.CWD,
 		CWDFunc: func() string { return m.env.CWD },
 
-		AgentDirectory: func() string { return m.services.Subagent.PromptSection() },
+		AgentDirectory: func() string { return m.services.Subagent.PromptSectionForMode(m.env.OperationMode) },
 		Persona:        m.personaPrompt(),
 
 		DisabledTools: m.services.Setting.DisabledTools(),
@@ -771,6 +771,9 @@ func (m *model) ReconfigureAgentTool() {
 	})
 	executor.SetParentPermissionMode(func() subagent.PermissionMode {
 		return subagent.PermissionModeFromOperationMode(m.env.OperationMode)
+	})
+	executor.SetParentOperationMode(func() setting.OperationMode {
+		return m.env.OperationMode
 	})
 	if m.services.Session.GetStore() != nil && m.services.Session.ID() != "" {
 		executor.SetSessionStore(m.services.Session.GetStore(), m.services.Session.ID())

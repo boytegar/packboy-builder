@@ -4,6 +4,7 @@ package app
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -101,6 +102,8 @@ func (m *model) View() tea.View {
 	return v
 }
 
+const streamRenderInterval = 50 * time.Millisecond
+
 // viewString renders the UI to a styled string; View wraps it in a tea.View.
 // The second return is where the terminal's cursor belongs in that frame, or
 // nil for the layouts that show no composer — overlays own the keyboard there,
@@ -110,18 +113,39 @@ func (m *model) viewString() (string, *tea.Cursor) {
 		return "\n  " + brandMark() + ghostTextStyle.Render("  ·  Loading…"), nil
 	}
 
+	// Throttle TUI re-renders during active streaming to ~20 FPS (50ms) to reduce CPU & memory overhead.
+	// Interactive events (keypress, mouse, resize) or terminal events set forceViewRender to bypass.
+	if m.conv.Stream.Active && !m.forceViewRender && m.lastViewContent != "" {
+		if time.Since(m.lastViewTime) < streamRenderInterval {
+			return m.lastViewContent, m.lastViewCursor
+		}
+	}
+	m.forceViewRender = false
+	m.lastViewTime = time.Now()
+
 	ov, hasOverlay := m.activeOverlay()
 	if hasOverlay && !isDockedModal(ov) {
-		return ov.Render(), nil // fullscreen slash-command picker
+		content := ov.Render()
+		m.lastViewContent = content
+		m.lastViewCursor = nil
+		return content, nil // fullscreen slash-command picker
 	}
 
 	separator := conv.SeparatorStyle.Render(strings.Repeat("─", m.env.Width))
 	trackerView := m.renderTrackerList()
 
+	var content string
+	var cursor *tea.Cursor
 	if hasOverlay { // docked modal (Question / Approval / Secret)
-		return m.renderDockedModalView(separator, trackerView, ov), nil
+		content = m.renderDockedModalView(separator, trackerView, ov)
+		cursor = nil
+	} else {
+		content, cursor = m.renderNormalView(separator, trackerView)
 	}
-	return m.renderNormalView(separator, trackerView)
+
+	m.lastViewContent = content
+	m.lastViewCursor = cursor
+	return content, cursor
 }
 
 // renderDockedModalView composes the layout shown while a docked modal owns

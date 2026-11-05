@@ -76,7 +76,11 @@ func (s *MCPSelector) renderList() string {
 	var sb strings.Builder
 	descStyle := lipgloss.NewStyle().Foreground(kit.CurrentTheme.Muted)
 
-	title := fmt.Sprintf("MCP Servers (%d/%d)", len(s.filteredServers), len(s.servers))
+	mode := "local"
+	if s.registry != nil {
+		mode = string(s.registry.GetMode())
+	}
+	title := fmt.Sprintf("MCP Servers (%d/%d)  [Mode: %s]", len(s.filteredServers), len(s.servers), mode)
 	sb.WriteString(kit.SelectorTitleStyle().Render(title))
 	sb.WriteString("\n")
 
@@ -132,7 +136,7 @@ func (s *MCPSelector) renderList() string {
 		}
 	}
 
-	s.renderErrorAndFooter(&sb, "↑↓ navigate . Enter details . ^N add . ^D remove . Esc close")
+	s.renderErrorAndFooter(&sb, "↑↓ navigate . Enter details . m toggle mode . ^A add . ^D remove . Esc close")
 	return s.renderBox(sb.String())
 }
 
