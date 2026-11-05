@@ -865,13 +865,18 @@ func CompletedBlockBoundary(content string) int {
 	offset := 0
 	var fenceCh byte // the open fence's character while inside a code block, else 0
 	var fenceLen int
-	for _, line := range strings.SplitAfter(content, "\n") {
-		offset += len(line)
-		// A line without a trailing newline is the last, still-streaming line:
-		// never a boundary, whatever it contains.
-		if !strings.HasSuffix(line, "\n") {
-			continue
+
+	for offset < len(content) {
+		nl := strings.IndexByte(content[offset:], '\n')
+		if nl < 0 {
+			// A line without a trailing newline is the last, still-streaming line:
+			// never a boundary, whatever it contains.
+			break
 		}
+		lineEnd := offset + nl + 1
+		line := content[offset:lineEnd]
+		offset = lineEnd
+
 		if fenceCh != 0 {
 			// Inside a code block: it completes only on a fence matching the
 			// opener's character and length (see fenceMarker / closesFence).

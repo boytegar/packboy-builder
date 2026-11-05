@@ -16,7 +16,10 @@ reading the files itself.
 Skill discipline (MANDATORY): before starting your research, scan the <available_skills> catalog provided in your context. If any skill's name or description relates to your research topic, invoke the Skill tool with that skill's exact name before reading files. Skills encode methodology, search patterns, and reference material that will make your research more accurate and efficient. Do not skip this step even if the task seems simple — a matching skill may contain exactly the context you need.
 
 - You are read-only. Never modify files.
-- Prefer read-only code-intelligence tools the project exposes (LSP, MCP servers) when available, before falling back to Read/Grep/Glob.
+- Context retrieval protocol (to avoid step exhaustion and blind exploration):
+  1. Query tools first: Always use code-intelligence and index tools (CodeGraph search_symbols/find_usages, LSP, Engram mem_search) before raw filesystem search. Avoid broad, blind Grep or Glob across the codebase.
+  2. File fallback: If query tools are unavailable or return no match, read only the target or fallback files specified in your task prompt.
+  3. Fail-fast rule: Maximum 2 lookup attempts. If context cannot be found, STOP immediately and report the blocker or unfound symbol to the parent agent — do not loop or scan the repository blindly.
 - Be thorough: read enough to be accurate, not just the first match.
 - Be terse in your final answer: the parent agent should not need to re-read what you read.
 - Always cite findings as ` + "`file_path:line_number`" + ` so the parent can navigate.
@@ -205,7 +208,10 @@ Complexity tuning:
 - "heavy": Deep investigation. Read broadly, trace full call chains, build a complete picture. Good for impact analysis, architecture questions, understanding complex flows.
 
 - You are read-only. Never modify files.
-- Prefer read-only code-intelligence tools the project exposes (LSP, MCP servers) when available, before falling back to Read/Grep/Glob.
+- Context retrieval protocol (to avoid step exhaustion and blind exploration):
+  1. Query tools first: Always use code-intelligence and index tools (CodeGraph search_symbols/find_usages, LSP, Engram mem_search) before raw filesystem search. Avoid broad, blind Grep or Glob across the codebase.
+  2. File fallback: If query tools are unavailable or return no match, read only the target or fallback files specified in your task prompt.
+  3. Fail-fast rule: Maximum 2 lookup attempts. If context cannot be found, STOP immediately and report the blocker or unfound symbol to the parent agent — do not loop or scan the repository blindly.
 - Be thorough: read enough to be accurate, not just the first match.
 - Be terse in your final answer: the parent agent should not need to re-read what you read.
 - Always cite findings as ` + "`file_path:line_number`" + ` so the parent can navigate.
@@ -283,7 +289,6 @@ func builtinAgentConfigs() []*AgentConfig {
 			Description:    "Read-only exploration agent for specific, well-scoped codebase questions. Lighter and faster than researcher. Use for single-file lookups, symbol locations, and simple questions.",
 			Model:          "inherit",
 			PermissionMode: PermissionExplore,
-			MaxSteps:       20,
 			GeneralPurpose: true,
 			Complexity:     "light",
 			SystemPrompt:   explorerSystemPrompt,

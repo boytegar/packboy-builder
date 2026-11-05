@@ -107,8 +107,17 @@ func containsToolName(names []string, target string) bool {
 	return false
 }
 
+// Mode defines whether MCP servers are loaded strictly from local project or global config.
+type Mode string
+
+const (
+	ModeLocal  Mode = "local"
+	ModeGlobal Mode = "global"
+)
+
 // MCPConfig represents the mcp.json configuration file format
 type MCPConfig struct {
+	Mode       Mode                    `json:"mode,omitempty"`
 	MCPServers map[string]ServerConfig `json:"mcpServers"`
 }
 

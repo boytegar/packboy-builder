@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -212,5 +213,63 @@ func TestRenderNormalViewAnchorsFooterToTerminalBottom(t *testing.T) {
 	chatRows := lines - strings.Count(footer, "\n")
 	if chatRows < 1 {
 		t.Fatalf("no room for the chat viewport above the footer")
+	}
+}
+
+func TestViewThrottlingDuringStreaming(t *testing.T) {
+	const width = 80
+	const height = 24
+	m := &model{
+		env:       env{Width: width, Height: height, Ready: true},
+		conv:      conv.NewModel(width),
+		userInput: input.New("", width, nil, input.SelectorDeps{}),
+		services: services{
+			Setting:  setting.Default(),
+			LLM:      llm.Default(),
+			Subagent: subagent.NewRegistry(),
+			Tracker:  todo.NewStore(),
+		},
+	}
+	m.userInput.Textarea.SetWidth(width - 4 - 2)
+
+	m.conv.Stream.Active = true
+	m.conv.Append(core.ChatMessage{Role: core.RoleAssistant, Content: "initial token"})
+
+	v1, _ := m.viewString()
+	if v1 == "" {
+		t.Fatal("v1 should not be empty")
+	}
+
+	// Update content mid-stream without advancing time
+	m.conv.AppendToLast(" extra token", "")
+
+	// 2nd call immediately (< 50ms) must return cached v1
+	v2, _ := m.viewString()
+	if v2 != v1 {
+		t.Errorf("v2 should equal cached v1 due to throttling")
+	}
+
+	// Bypassing throttle via forceViewRender
+	m.forceViewRender = true
+	v3, _ := m.viewString()
+	if v3 == v1 {
+		t.Errorf("v3 should be fresh after forceViewRender, but matched cached v1")
+	}
+
+	// Wait past streamRenderInterval (50ms)
+	m.conv.AppendToLast(" another token", "")
+	time.Sleep(streamRenderInterval + 10*time.Millisecond)
+
+	v4, _ := m.viewString()
+	if v4 == v3 {
+		t.Errorf("v4 should be fresh after interval elapsed, but matched v3")
+	}
+
+	// When Stream.Active is false, throttling never kicks in
+	m.conv.Stream.Active = false
+	m.conv.AppendToLast(" final token", "")
+	v5, _ := m.viewString()
+	if v5 == v4 {
+		t.Errorf("v5 should be fresh when stream is inactive, but matched v4")
 	}
 }

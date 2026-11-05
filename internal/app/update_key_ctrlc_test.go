@@ -41,24 +41,15 @@ func isQuit(t *testing.T, cmd tea.Cmd) bool {
 	return ok
 }
 
-func TestCtrlCEmptyConversationClearsThenQuitsOnSecondTap(t *testing.T) {
+func TestCtrlCQuitsWhenConversationIsEmpty(t *testing.T) {
 	m := modelForCtrlC(t)
 
 	cmd, handled := m.handleTextareaShortcut(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 	if !handled {
 		t.Fatal("Ctrl+C was not handled")
 	}
-	if isQuit(t, cmd) {
-		t.Fatal("first Ctrl+C on an empty conversation should clear, not quit")
-	}
-
-	// Second tap inside the double-tap window quits.
-	cmd, handled = m.handleTextareaShortcut(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
-	if !handled {
-		t.Fatal("second Ctrl+C was not handled")
-	}
 	if !isQuit(t, cmd) {
-		t.Fatal("Ctrl+C twice inside the window should quit")
+		t.Fatal("Ctrl+C on an empty conversation should quit immediately, not clear")
 	}
 }
 

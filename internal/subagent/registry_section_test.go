@@ -3,6 +3,8 @@ package subagent
 import (
 	"strings"
 	"testing"
+
+	"github.com/boytegar/packboy-builder/internal/setting"
 )
 
 // TestGetAgentsSection_CompactOneLinePerAgent locks the compact rendering
@@ -75,5 +77,70 @@ func TestGetAgentsSection_DisabledOmitted(t *testing.T) {
 	}
 	if !strings.Contains(section, "reviewer") {
 		t.Errorf("allowed agent should be listed; got:\n%s", section)
+	}
+}
+
+func TestGetAgentsSectionForMode_FiltersWriteAgents(t *testing.T) {
+	r := NewRegistry()
+	r.Register(&AgentConfig{
+		Name:           "explorer",
+		Description:    "Exploration agent",
+		PermissionMode: PermissionExplore,
+	})
+	r.Register(&AgentConfig{
+		Name:           "researcher",
+		Description:    "Research agent",
+		PermissionMode: PermissionExplore,
+	})
+	r.Register(&AgentConfig{
+		Name:           "implementer",
+		Description:    "Implementation agent",
+		PermissionMode: PermissionAcceptEdits,
+		AllowWrite:     true,
+	})
+	r.Register(&AgentConfig{
+		Name:           "tester",
+		Description:    "Test agent",
+		PermissionMode: PermissionAcceptEdits,
+		AllowWrite:     true,
+	})
+	r.Register(&AgentConfig{
+		Name:           "worker",
+		Description:    "General worker",
+		PermissionMode: PermissionAcceptEdits,
+		AllowWrite:     true,
+	})
+
+	// In Default mode (ModeNormal): write agents are excluded
+	normalSection := r.GetAgentsSectionForMode(setting.ModeNormal)
+	if !strings.Contains(normalSection, "explorer") {
+		t.Errorf("explorer should be present in default mode; got:\n%s", normalSection)
+	}
+	if !strings.Contains(normalSection, "researcher") {
+		t.Errorf("researcher should be present in default mode; got:\n%s", normalSection)
+	}
+	if strings.Contains(normalSection, "implementer") {
+		t.Errorf("implementer must be filtered out in default mode; got:\n%s", normalSection)
+	}
+	if strings.Contains(normalSection, "tester") {
+		t.Errorf("tester must be filtered out in default mode; got:\n%s", normalSection)
+	}
+	if strings.Contains(normalSection, "worker") {
+		t.Errorf("worker must be filtered out in default mode; got:\n%s", normalSection)
+	}
+
+	// In Swarm mode (ModeSwarm): all agents are included
+	swarmSection := r.GetAgentsSectionForMode(setting.ModeSwarm)
+	if !strings.Contains(swarmSection, "implementer") {
+		t.Errorf("implementer should be present in swarm mode; got:\n%s", swarmSection)
+	}
+	if !strings.Contains(swarmSection, "tester") {
+		t.Errorf("tester should be present in swarm mode; got:\n%s", swarmSection)
+	}
+	if !strings.Contains(swarmSection, "worker") {
+		t.Errorf("worker should be present in swarm mode; got:\n%s", swarmSection)
+	}
+	if !strings.Contains(swarmSection, "explorer") {
+		t.Errorf("explorer should be present in swarm mode; got:\n%s", swarmSection)
 	}
 }

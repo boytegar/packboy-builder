@@ -206,6 +206,10 @@ func (m *model) handleTextareaShortcut(msg tea.KeyMsg) (tea.Cmd, bool) {
 		if !m.userInput.LastCtrlC.IsZero() && now.Sub(m.userInput.LastCtrlC) < 1*time.Second {
 			return m.QuitWithCancel()
 		}
+		if len(m.conv.Messages) == 0 {
+			m.userInput.LastCtrlC = time.Time{}
+			return m.QuitWithCancel()
+		}
 		m.userInput.LastCtrlC = now
 		_, cmd, _ := m.executeCommand(context.Background(), "/new")
 		return cmd, true

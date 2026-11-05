@@ -37,6 +37,7 @@ func (m *model) handleStreamCancel() tea.Cmd {
 	m.conv.Modal.Question.Hide()
 	m.cancelPendingToolCalls()
 	m.conv.MarkLastInterrupted()
+	m.forceViewRender = true
 
 	cmds := m.CommitMessages()
 	if cmd := m.drainInputQueueWhileIdle(); cmd != nil {

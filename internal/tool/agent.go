@@ -2,6 +2,7 @@ package tool
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/boytegar/packboy-builder/internal/core"
@@ -60,6 +61,28 @@ type AgentExecutor interface {
 	// The swap takes effect at the next inference step; conversation is
 	// preserved. modelRef is the same form the /models Subagents tab persists.
 	SwapRunModelByName(ctx context.Context, agentName, modelRef string) int
+	// CanSpawnWriteSubagent reports whether subagents with write/edit capability
+	// are permitted to run in the current session mode (e.g. ModeSwarm).
+	CanSpawnWriteSubagent() bool
+}
+
+// ErrDefaultModeExploreOnly is the actionable rejection error returned when
+// attempting to launch a write/edit capable subagent while in default mode.
+const ErrDefaultModeExploreOnly = "subagent execution denied: default mode allows explore-only subagents. Do not delegate implementation or edits to subagents — use Edit, Write, or Bash tools directly."
+
+// IsWriteSubagent reports whether an agent or mode request has write/edit capability.
+func IsWriteSubagent(mode string, config AgentConfigInfo) bool {
+	if strings.EqualFold(strings.TrimSpace(mode), "edit") {
+		return true
+	}
+	if config.AllowWrite {
+		return true
+	}
+	perm := strings.ToLower(strings.TrimSpace(config.PermissionMode))
+	if perm != "" && perm != "default" && perm != "explore" && perm != "readonly" && perm != "read-only" {
+		return true
+	}
+	return false
 }
 
 // ActivityFunc is called when the agent reports activity.

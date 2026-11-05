@@ -656,6 +656,11 @@ func (s *MCPSelector) handleListKeypress(key tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 
+	// 'm' toggles MCP mode between local and global when not searching.
+	if s.nav.Search == "" && key.String() == "m" {
+		return s.toggleMode()
+	}
+
 	// Shared core: up/down, ctrl+p/ctrl+n, j/k, esc-clears-search, backspace,
 	// and type-to-search — identical to every other list selector.
 	if searchChanged, consumed := s.nav.HandleKey(key); consumed {
@@ -669,5 +674,23 @@ func (s *MCPSelector) handleListKeypress(key tea.KeyMsg) tea.Cmd {
 		s.Cancel()
 		return func() tea.Msg { return kit.DismissedMsg{} }
 	}
+	return nil
+}
+
+// toggleMode switches the MCP mode between local and global.
+func (s *MCPSelector) toggleMode() tea.Cmd {
+	if s.registry == nil {
+		return nil
+	}
+	currentMode := s.registry.GetMode()
+	newMode := coremcp.ModeLocal
+	if currentMode == coremcp.ModeLocal {
+		newMode = coremcp.ModeGlobal
+	}
+	if err := s.registry.SetMode(newMode); err != nil {
+		s.lastError = err.Error()
+		return nil
+	}
+	s.refreshServers()
 	return nil
 }

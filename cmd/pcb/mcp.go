@@ -41,6 +41,7 @@ func init() {
 	mcpCmd.AddCommand(mcpListCmd)
 	mcpCmd.AddCommand(mcpGetCmd)
 	mcpCmd.AddCommand(mcpRemoveCmd)
+	mcpCmd.AddCommand(mcpModeCmd)
 
 	// Add flags
 	mcpAddCmd.Flags().StringVarP(&mcpTransport, "transport", "t", "stdio", "Transport type (stdio, http, sse)")
@@ -275,6 +276,41 @@ var mcpRemoveCmd = &cobra.Command{
 		}
 
 		fmt.Printf("Removed MCP server '%s'\n", name)
+		return nil
+	},
+}
+
+var mcpModeCmd = &cobra.Command{
+	Use:   "mode [global|local]",
+	Short: "Get or set the MCP configuration mode (global or local)",
+	Long: `Get or set the MCP configuration mode.
+When set to "local", MCP servers are read strictly from the project's .pcb directory.
+When set to "global", MCP servers are read from ~/.pcb/mcp.json.
+
+Usage:
+  pcb mcp mode           # Display current mode
+  pcb mcp mode local     # Switch to local mode
+  pcb mcp mode global    # Switch to global mode`,
+	Args: cobra.MaximumNArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		cwd, err := os.Getwd()
+		if err != nil {
+			return err
+		}
+		loader := mcp.NewConfigLoader(cwd)
+		if len(args) == 0 {
+			mode := loader.GetMode()
+			fmt.Printf("Current MCP mode: %s\n", mode)
+			return nil
+		}
+		newMode := mcp.Mode(strings.ToLower(args[0]))
+		if newMode != mcp.ModeLocal && newMode != mcp.ModeGlobal {
+			return fmt.Errorf("invalid mode %q: must be 'global' or 'local'", args[0])
+		}
+		if err := loader.SetMode(newMode); err != nil {
+			return fmt.Errorf("failed to set MCP mode: %w", err)
+		}
+		fmt.Printf("MCP mode set to %s\n", newMode)
 		return nil
 	},
 }

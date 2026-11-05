@@ -1,1 +1,35 @@
-{"skills":{"golang-patterns":{"computedHash":"669ccfb110e3a3932669684801fc8992cda87ec6d9c1fd72ff13ae9f5e7c748e","source":"affaan-m/everything-claude-code","sourceType":"autoskills-registry"},"golang-testing":{"computedHash":"4c1e0c6805760534d8fd1a9fa2e4b5eb700b402f054254383437bd679d341cbd","source":"affaan-m/everything-claude-code","sourceType":"autoskills-registry"}},"version":1}
+{
+  "skills": {
+    "accessibility": {
+      "source": "addyosmani/web-quality-skills",
+      "sourceType": "autoskills-registry",
+      "computedHash": "2174f783a038a7ca4869c4c18e14726ec13b9c6b705d59253f647d0ca37cb78d"
+    },
+    "bash-defensive-patterns": {
+      "source": "wshobson/agents",
+      "sourceType": "autoskills-registry",
+      "computedHash": "2c6409224fbb56ceff6655b73cb03a736ea6c89e622734752c568efafd59a964"
+    },
+    "frontend-design": {
+      "source": "anthropics/skills",
+      "sourceType": "autoskills-registry",
+      "computedHash": "a4e6516a601f72ffd8bcd0d64609e8ba724d2ce92569a059a6890a5caadf072b"
+    },
+    "golang-patterns": {
+      "source": "affaan-m/everything-claude-code",
+      "sourceType": "autoskills-registry",
+      "computedHash": "5b65e73791457de85aeb17bd75297f4f848376258b01a41eb1a4de331d7b855a"
+    },
+    "golang-testing": {
+      "source": "affaan-m/everything-claude-code",
+      "sourceType": "autoskills-registry",
+      "computedHash": "bcfc98afc06746716e7419f3d7ba22a18a6eda68acfff70592b95231860ae333"
+    },
+    "seo": {
+      "source": "addyosmani/web-quality-skills",
+      "sourceType": "autoskills-registry",
+      "computedHash": "7495da57766c99f787a729d4a21234ecb5d29d90f304a0d9a5996dcdc1eec048"
+    }
+  },
+  "version": 1
+}

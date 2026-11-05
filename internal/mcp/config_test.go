@@ -342,3 +342,165 @@ func TestNewRegistry_IncludesPluginServers(t *testing.T) {
 		t.Fatalf("unexpected plugin MCP command: %q", cfg.Command)
 	}
 }
+
+func TestConfigLoader_GetMode_DefaultAndSetMode(t *testing.T) {
+	tmpDir := t.TempDir()
+	loader := NewConfigLoaderForTest(tmpDir)
+
+	// Before project mcp.json exists, default is ModeGlobal
+	if mode := loader.GetMode(); mode != ModeGlobal {
+		t.Fatalf("expected ModeGlobal without project config, got %s", mode)
+	}
+
+	// Set to ModeLocal
+	if err := loader.SetMode(ModeLocal); err != nil {
+		t.Fatalf("SetMode(ModeLocal) error: %v", err)
+	}
+	if mode := loader.GetMode(); mode != ModeLocal {
+		t.Fatalf("expected ModeLocal after set, got %s", mode)
+	}
+
+	// Set to ModeGlobal
+	if err := loader.SetMode(ModeGlobal); err != nil {
+		t.Fatalf("SetMode(ModeGlobal) error: %v", err)
+	}
+	if mode := loader.GetMode(); mode != ModeGlobal {
+		t.Fatalf("expected ModeGlobal after set, got %s", mode)
+	}
+
+	// Invalid mode error
+	if err := loader.SetMode("invalid"); err == nil {
+		t.Fatal("expected error on invalid mode, got nil")
+	}
+}
+
+func TestConfigLoader_EnsureProjectMCP_WithGlobalServers(t *testing.T) {
+	tmpDir := t.TempDir()
+	loader := NewConfigLoaderForTest(tmpDir)
+
+	// Populate global user mcp.json
+	os.MkdirAll(loader.userDir, 0o755)
+	globalCfg := MCPConfig{
+		MCPServers: map[string]ServerConfig{
+			"srv1": {Command: "cmd1"},
+			"srv2": {Command: "cmd2"},
+		},
+	}
+	globalBytes, _ := json.Marshal(globalCfg)
+	os.WriteFile(filepath.Join(loader.userDir, "mcp.json"), globalBytes, 0o644)
+
+	// Ensure project MCP
+	if err := loader.EnsureProjectMCP(); err != nil {
+		t.Fatalf("EnsureProjectMCP error: %v", err)
+	}
+
+	// Verify project mcp.json created with ModeLocal and servers copied
+	projectFile := filepath.Join(loader.projectDir, "mcp.json")
+	data, err := os.ReadFile(projectFile)
+	if err != nil {
+		t.Fatalf("failed to read project file: %v", err)
+	}
+	var projCfg MCPConfig
+	if err := json.Unmarshal(data, &projCfg); err != nil {
+		t.Fatalf("failed to unmarshal project file: %v", err)
+	}
+
+	if projCfg.Mode != ModeLocal {
+		t.Fatalf("expected mode %s, got %s", ModeLocal, projCfg.Mode)
+	}
+	if len(projCfg.MCPServers) != 2 {
+		t.Fatalf("expected 2 servers copied, got %d", len(projCfg.MCPServers))
+	}
+	if projCfg.MCPServers["srv1"].Command != "cmd1" {
+		t.Fatalf("expected srv1 to have cmd1, got %s", projCfg.MCPServers["srv1"].Command)
+	}
+}
+
+func TestConfigLoader_EnsureProjectMCP_EmptyGlobal(t *testing.T) {
+	tmpDir := t.TempDir()
+	loader := NewConfigLoaderForTest(tmpDir)
+
+	if err := loader.EnsureProjectMCP(); err != nil {
+		t.Fatalf("EnsureProjectMCP error: %v", err)
+	}
+
+	projectFile := filepath.Join(loader.projectDir, "mcp.json")
+	data, err := os.ReadFile(projectFile)
+	if err != nil {
+		t.Fatalf("failed to read project file: %v", err)
+	}
+	var projCfg MCPConfig
+	if err := json.Unmarshal(data, &projCfg); err != nil {
+		t.Fatalf("failed to unmarshal project file: %v", err)
+	}
+
+	if projCfg.Mode != ModeLocal {
+		t.Fatalf("expected mode %s, got %s", ModeLocal, projCfg.Mode)
+	}
+	if len(projCfg.MCPServers) != 0 {
+		t.Fatalf("expected 0 servers, got %d", len(projCfg.MCPServers))
+	}
+}
+
+func TestConfigLoader_ModeStrictIsolation(t *testing.T) {
+	tmpDir := t.TempDir()
+	loader := NewConfigLoaderForTest(tmpDir)
+
+	// Set up user config
+	if err := loader.SaveServer("user-srv", ServerConfig{Command: "echo user"}, ScopeUser); err != nil {
+		t.Fatalf("SaveServer(user) error: %v", err)
+	}
+
+	// Set up project config
+	if err := loader.SaveServer("proj-srv", ServerConfig{Command: "echo proj"}, ScopeProject); err != nil {
+		t.Fatalf("SaveServer(project) error: %v", err)
+	}
+
+	// Default project mode is local -> strict isolation (only proj-srv)
+	configs, err := loader.LoadAll()
+	if err != nil {
+		t.Fatalf("LoadAll() error: %v", err)
+	}
+	if _, ok := configs["proj-srv"]; !ok {
+		t.Fatal("expected proj-srv in ModeLocal")
+	}
+	if _, ok := configs["user-srv"]; ok {
+		t.Fatal("expected user-srv to NOT be present in ModeLocal (strict isolation)")
+	}
+
+	// Switch to global mode -> strict isolation (only user-srv)
+	if err := loader.SetMode(ModeGlobal); err != nil {
+		t.Fatalf("SetMode(ModeGlobal) error: %v", err)
+	}
+	configs, err = loader.LoadAll()
+	if err != nil {
+		t.Fatalf("LoadAll() error: %v", err)
+	}
+	if _, ok := configs["user-srv"]; !ok {
+		t.Fatal("expected user-srv in ModeGlobal")
+	}
+	if _, ok := configs["proj-srv"]; ok {
+		t.Fatal("expected proj-srv to NOT be present in ModeGlobal (strict isolation)")
+	}
+}
+
+func TestRegistry_GetModeAndSetMode(t *testing.T) {
+	tmpDir := t.TempDir()
+	reg, err := NewRegistry(tmpDir)
+	if err != nil {
+		t.Fatalf("NewRegistry() error = %v", err)
+	}
+
+	// EnsureProjectMCP was called by NewRegistry, so mode is ModeLocal
+	if mode := reg.GetMode(); mode != ModeLocal {
+		t.Fatalf("expected ModeLocal from NewRegistry, got %s", mode)
+	}
+
+	// Switch to ModeGlobal
+	if err := reg.SetMode(ModeGlobal); err != nil {
+		t.Fatalf("SetMode(ModeGlobal) error: %v", err)
+	}
+	if mode := reg.GetMode(); mode != ModeGlobal {
+		t.Fatalf("expected ModeGlobal, got %s", mode)
+	}
+}

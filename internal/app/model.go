@@ -24,6 +24,7 @@ package app
 import (
 	"sync"
 	"sync/atomic"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -61,6 +62,12 @@ type model struct {
 	chat            *chatView            // alt-screen chat viewport + render cache (see model_viewport.go)
 	learnedStores   *learnedStoreContext // live cwd/settings source for /evolve inventories
 	splash          *splashModel         // startup pixelated splash screen
+
+	// View throttling state during LLM streaming (~20 FPS cap = 50ms)
+	lastViewTime    time.Time
+	lastViewContent string
+	lastViewCursor  *tea.Cursor
+	forceViewRender bool
 
 	// welcomePending marks the startup splash as not yet frozen into scrollback.
 	// While set, the splash renders live above the input (visible from launch

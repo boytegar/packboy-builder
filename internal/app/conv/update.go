@@ -182,6 +182,7 @@ func applyPreInfer(rt Runtime, m *Model) tea.Cmd {
 	m.Compact.Clear()
 	m.Stream.Active = true
 	m.Stream.BuildingTool = ""
+	m.Stream.ResetBuffers()
 	commitCmds := rt.CommitMessages()
 	m.Append(core.ChatMessage{Role: core.RoleAssistant, Content: ""})
 	cmds := append(commitCmds, m.Spinner.Tick)

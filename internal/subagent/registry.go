@@ -4,6 +4,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/boytegar/packboy-builder/internal/setting"
 )
 
 // Registry manages agent definitions.
@@ -304,7 +306,62 @@ func (r *Registry) GetAgentsSection() string {
 	return sb.String()
 }
 
+// GetAgentsSectionForMode renders the compact available-agents directory filtered
+// by the session operation mode. In non-swarm modes (including Default mode), write/edit-capable
+// subagents are excluded from the directory.
+func (r *Registry) GetAgentsSectionForMode(opMode setting.OperationMode) string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	type entry struct {
+		name, desc string
+	}
+
+	filterReadOnly := opMode != setting.ModeSwarm
+
+	var entries []entry
+	for name, config := range r.agents {
+		if r.isDisabledInternal(name) {
+			continue
+		}
+		if filterReadOnly {
+			// In default mode, subagents are strictly explore-only. Exclude write/edit agents.
+			if config.AllowWrite || (config.PermissionMode != "" && config.PermissionMode != PermissionDefault && config.PermissionMode != PermissionExplore) {
+				continue
+			}
+		}
+		entries = append(entries, entry{
+			name: config.Name,
+			desc: config.Description,
+		})
+	}
+
+	if len(entries) == 0 {
+		return ""
+	}
+
+	sort.Slice(entries, func(i, j int) bool {
+		return entries[i].name < entries[j].name
+	})
+
+	var sb strings.Builder
+	sb.WriteString("Available agents for the Agent tool:\n")
+	for _, e := range entries {
+		sb.WriteString("\n- " + e.name)
+		if e.desc != "" {
+			sb.WriteString(": " + e.desc)
+		}
+	}
+	return sb.String()
+}
+
 // PromptSection returns the rendered prompt section for available agents.
 func (r *Registry) PromptSection() string {
 	return r.GetAgentsSection()
+}
+
+// PromptSectionForMode returns the rendered prompt section for available agents
+// respecting the session operation mode.
+func (r *Registry) PromptSectionForMode(opMode setting.OperationMode) string {
+	return r.GetAgentsSectionForMode(opMode)
 }

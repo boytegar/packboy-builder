@@ -21,6 +21,25 @@ through `Caller`.
 Config lives at `<project>/.pcb/mcp.json` (Packboy Builder) or
 `<project>/.claude/mcp_servers.json` (Claude-compat).
 
+## Project vs Global Mode & First-Run Initialization
+
+Every project can choose whether to read MCP servers from the project's local config or from the global user config (`~/.pcb/mcp.json`).
+
+### First-Run Initialization
+When `pcb` runs in a project where `.pcb/mcp.json` does not yet exist:
+1. Creates the `.pcb` directory.
+2. If `~/.pcb/mcp.json` exists and defines servers, copies them into `.pcb/mcp.json` with `"mode": "local"`.
+3. If no global servers exist, creates `.pcb/mcp.json` with `"mode": "local"` and an empty servers map (`{ "mode": "local", "mcpServers": {} }`).
+
+### Mode Isolation
+- **`"mode": "local"` (default)**: Strict isolation. Only servers in `<project>/.pcb/mcp.json` and `<project>/.pcb/mcp.local.json` are loaded. Global user servers are ignored.
+- **`"mode": "global"`**: Strict isolation. Only servers in `~/.pcb/mcp.json` are loaded. Local project servers are ignored.
+
+### Switching Mode
+- **CLI**: `pcb mcp mode [global|local]` (or `pcb mcp mode` to check current mode).
+- **Slash command**: `/mcp mode [global|local]`.
+- **TUI Selector**: Press `m` in the `/mcp` list view to instantly toggle between `local` and `global`. The active mode is displayed in the selector header.
+
 ## Per-server tool filtering
 
 Every MCP tool schema is re-sent on every request, so a server that

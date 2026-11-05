@@ -108,6 +108,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.userInput.Textarea.SetValue(string(msg))
 		return m, m.handleSubmit()
 	case tea.KeyPressMsg:
+		m.forceViewRender = true
 		if c, ok := m.routeKeypress(msg); ok {
 			return m, c
 		}
@@ -118,6 +119,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.PasteMsg:
+		m.forceViewRender = true
 		// Route paste to the foreground overlay, mirroring routeKeypress.
 		// When an overlay owns the screen but can't take paste, drop it so
 		// it doesn't leak into the prompt textarea hidden behind it. With no
@@ -129,6 +131,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 	case tea.WindowSizeMsg:
+		m.forceViewRender = true
 		return m, m.handleWindowResize(msg)
 	case spinner.TickMsg:
 		// The /autopilot Mission dialog runs its own spinner while awaiting a
@@ -332,17 +335,20 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case flushResultMsg:
 		return m, m.handleFlushResult(msg)
 	case scrollMsg:
+		m.forceViewRender = true
 		if m.chat != nil && m.chat.onScroll(msg.delta) {
 			return m, nil
 		}
 		return m, nil
 	case followMsg:
+		m.forceViewRender = true
 		if m.chat != nil && !m.chat.follow {
 			m.chat.follow = true
 			m.chat.buf.GotoBottom()
 		}
 		return m, nil
 	case scrollbarJumpMsg:
+		m.forceViewRender = true
 		if m.chat != nil {
 			m.chat.onScrollbar(msg)
 		}

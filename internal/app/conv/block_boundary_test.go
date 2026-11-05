@@ -38,3 +38,12 @@ func TestCompletedBlockBoundary(t *testing.T) {
 		})
 	}
 }
+
+func BenchmarkCompletedBlockBoundary(b *testing.B) {
+	content := "Line 1\nLine 2\n\nParagraph 2\n\n```go\nfunc main() {\n\tprintln(\"hello\")\n}\n```\nStill streaming"
+	b.ResetTimer()
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		_ = CompletedBlockBoundary(content)
+	}
+}

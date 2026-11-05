@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,22 +36,129 @@ func NewConfigLoaderForTest(baseDir string) *ConfigLoader {
 	}
 }
 
-// LoadAll loads and merges MCP configurations from all sources.
-// Priority (lowest to highest):
-//  1. ~/.pcb/mcp.json (user scope)
-//  2. ./.pcb/mcp.json (project scope)
-//  3. ./.pcb/mcp.local.json (local scope)
+// EnsureProjectMCP ensures that the project directory (.pcb) has an mcp.json file.
+// If .pcb/mcp.json does not exist:
+// - It creates the .pcb directory.
+// - If ~/.pcb/mcp.json exists and has servers, it copies them to .pcb/mcp.json with mode "local".
+// - Otherwise, it creates .pcb/mcp.json with mode "local" and an empty server list.
+func (l *ConfigLoader) EnsureProjectMCP() error {
+	if l.projectDir == "" {
+		return nil
+	}
+	if filepath.Clean(l.projectDir) == filepath.Clean(l.userDir) {
+		return nil
+	}
+	projectFile := filepath.Join(l.projectDir, "mcp.json")
+	if _, err := os.Stat(projectFile); err == nil {
+		return nil
+	}
+
+	if err := os.MkdirAll(l.projectDir, 0o755); err != nil {
+		return err
+	}
+
+	userFile := filepath.Join(l.userDir, "mcp.json")
+	newConfig := MCPConfig{
+		Mode:       ModeLocal,
+		MCPServers: make(map[string]ServerConfig),
+	}
+
+	if userData, err := os.ReadFile(userFile); err == nil {
+		var userConfig MCPConfig
+		if err := json.Unmarshal(userData, &userConfig); err == nil && len(userConfig.MCPServers) > 0 {
+			for k, v := range userConfig.MCPServers {
+				newConfig.MCPServers[k] = v
+			}
+		}
+	}
+
+	if err := atomicfile.WriteJSON(projectFile, newConfig, 0o644); err != nil {
+		return err
+	}
+	fireConfigChanged("project_settings", projectFile)
+	return nil
+}
+
+// EnsureProjectMCP initializes .pcb/mcp.json in cwd if it doesn't exist.
+func EnsureProjectMCP(cwd string) error {
+	loader := NewConfigLoader(cwd)
+	return loader.EnsureProjectMCP()
+}
+
+// GetMode returns the current MCP mode for this loader.
+// If project mcp.json has a mode set, it is returned.
+// If project mcp.json exists without a mode, it defaults to ModeLocal.
+// If project mcp.json does not exist, it defaults to ModeGlobal.
+func (l *ConfigLoader) GetMode() Mode {
+	projectFile := filepath.Join(l.projectDir, "mcp.json")
+	data, err := os.ReadFile(projectFile)
+	if err != nil {
+		if _, errLocal := os.Stat(filepath.Join(l.projectDir, "mcp.local.json")); errLocal == nil {
+			return ModeLocal
+		}
+		return ModeGlobal
+	}
+	var cfg MCPConfig
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		return ModeLocal
+	}
+	if cfg.Mode != "" {
+		return cfg.Mode
+	}
+	return ModeLocal
+}
+
+// SetMode sets the MCP mode (local or global) in project mcp.json.
+func (l *ConfigLoader) SetMode(mode Mode) error {
+	if mode != ModeLocal && mode != ModeGlobal {
+		return fmt.Errorf("invalid MCP mode: %q (must be 'local' or 'global')", mode)
+	}
+	if err := os.MkdirAll(l.projectDir, 0o755); err != nil {
+		return err
+	}
+	projectFile := filepath.Join(l.projectDir, "mcp.json")
+	var cfg MCPConfig
+	if data, err := os.ReadFile(projectFile); err == nil {
+		_ = json.Unmarshal(data, &cfg)
+	}
+	if cfg.MCPServers == nil {
+		cfg.MCPServers = make(map[string]ServerConfig)
+	}
+	cfg.Mode = mode
+	if err := atomicfile.WriteJSON(projectFile, cfg, 0o644); err != nil {
+		return err
+	}
+	fireConfigChanged("project_settings", projectFile)
+	return nil
+}
+
+// LoadAll loads MCP configurations based on the active mode (ModeLocal or ModeGlobal).
+// ModeGlobal: loads ~/.pcb/mcp.json (user scope).
+// ModeLocal: loads ./.pcb/mcp.json (project scope) and ./.pcb/mcp.local.json (local scope).
 func (l *ConfigLoader) LoadAll() (map[string]ServerConfig, error) {
 	servers := make(map[string]ServerConfig)
+	mode := l.GetMode()
 
-	// Load in priority order (later overrides earlier)
-	sources := []struct {
+	var sources []struct {
 		path  string
 		scope Scope
-	}{
-		{filepath.Join(l.userDir, "mcp.json"), ScopeUser},
-		{filepath.Join(l.projectDir, "mcp.json"), ScopeProject},
-		{filepath.Join(l.projectDir, "mcp.local.json"), ScopeLocal},
+	}
+
+	if mode == ModeGlobal {
+		sources = []struct {
+			path  string
+			scope Scope
+		}{
+			{filepath.Join(l.userDir, "mcp.json"), ScopeUser},
+		}
+	} else {
+		sources = []struct {
+			path  string
+			scope Scope
+		}{
+			{filepath.Join(l.projectDir, "mcp.json"), ScopeProject},
+			{filepath.Join(l.projectDir, "mcp.local.json"), ScopeLocal},
+		}
 	}
 
 	for _, src := range sources {
@@ -113,6 +221,9 @@ func (l *ConfigLoader) SaveServer(name string, config ServerConfig, scope Scope)
 
 	if mcpConfig.MCPServers == nil {
 		mcpConfig.MCPServers = make(map[string]ServerConfig)
+	}
+	if scope == ScopeProject && mcpConfig.Mode == "" {
+		mcpConfig.Mode = ModeLocal
 	}
 
 	// Clear scope and name before saving (they're metadata, not config)

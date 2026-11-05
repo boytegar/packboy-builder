@@ -107,3 +107,24 @@ func TestAgentStopSchemaRequiresOnlyTaskID(t *testing.T) {
 		t.Fatalf("AgentStop required fields = %#v, want [task_id]", required)
 	}
 }
+
+func TestAgentSchemaDefaultModeExplainsExploreOnly(t *testing.T) {
+	executor := &recordingExecutor{canSpawnWrite: false}
+	at := &AgentTool{}
+	at.SetExecutor(executor)
+
+	schema := at.Schema()
+	if !strings.Contains(schema.Description, "In default mode, subagents are strictly explore-only") {
+		t.Errorf("Agent description in default mode should mention explore-only restriction: got %q", schema.Description)
+	}
+	if !strings.Contains(schema.Description, "never delegate implementation") {
+		t.Errorf("Agent description in default mode should forbid delegation of implementation: got %q", schema.Description)
+	}
+
+	properties := schema.Parameters.(map[string]any)["properties"].(map[string]any)
+	modeProp := properties["mode"].(map[string]any)
+	modeDesc := modeProp["description"].(string)
+	if !strings.Contains(modeDesc, "default mode only allows explore") {
+		t.Errorf("mode description should state default mode restriction: got %q", modeDesc)
+	}
+}

@@ -87,6 +87,11 @@ func (a *ExecutorAdapter) SwapRunModelByName(ctx context.Context, agentName, mod
 	return a.Executor.SwapRunModelByName(ctx, agentName, modelRef)
 }
 
+// CanSpawnWriteSubagent reports whether write/edit subagents are permitted in the current mode.
+func (a *ExecutorAdapter) CanSpawnWriteSubagent() bool {
+	return a.Executor.CanSpawnWriteSubagent()
+}
+
 // GetAgentConfig returns configuration for an optional agent name.
 func (a *ExecutorAdapter) GetAgentConfig(name string) (tool.AgentConfigInfo, bool) {
 	info, _, ok := a.ResolveAgentSelection(name)
