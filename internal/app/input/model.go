@@ -135,6 +135,19 @@ func newProviderSelectorWithAgents(deps SelectorDeps) ProviderSelector {
 func New(cwd string, width int, matchFunc suggest.Matcher, deps SelectorDeps) Model {
 	suggestions := suggest.NewState(matchFunc)
 	suggestions.SetCwd(cwd)
+	if deps.SkillRegistry != nil {
+		suggestions.SetSkillProvider(func() []suggest.SkillItem {
+			enabled := deps.SkillRegistry.GetEnabled()
+			items := make([]suggest.SkillItem, len(enabled))
+			for i, sk := range enabled {
+				items[i] = suggest.SkillItem{
+					Name:        sk.FullName(),
+					Description: sk.Description,
+				}
+			}
+			return items
+		})
+	}
 	return Model{
 		Textarea:    newTextarea(width),
 		History:     HistoryNav{Items: history.Load(cwd), Index: -1},

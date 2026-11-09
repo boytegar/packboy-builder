@@ -16,6 +16,7 @@ import (
 	"github.com/boytegar/packboy-builder/internal/core"
 	"github.com/boytegar/packboy-builder/internal/llm"
 	"github.com/boytegar/packboy-builder/internal/log"
+	"github.com/boytegar/packboy-builder/internal/skill"
 )
 
 // visionAnalysisMsg carries the vision model's image analysis back to the UI
@@ -116,9 +117,28 @@ func (m *model) dispatchSubmission(raw string) tea.Cmd {
 		return cmd
 	}
 
+	mentions := input.ExtractSkillMentions(raw)
+	var resolvedSkills []*skill.Skill
+	var pluginRoot string
+	if len(mentions) > 0 {
+		var err error
+		resolvedSkills, pluginRoot, err = input.ResolveSkillMentions(m.services.Skill, mentions)
+		if err != nil {
+			m.conv.AddNotice(err.Error())
+			return tea.Batch(m.CommitMessages()...)
+		}
+	}
+
 	msg, ok := m.buildUserMessage(raw)
 	if !ok {
 		return tea.Batch(m.CommitMessages()...)
+	}
+
+	if len(resolvedSkills) > 0 {
+		msg.Content = input.BuildSkillMentionsPrompt(m.services.Skill, resolvedSkills, msg.Content)
+		if pluginRoot != "" && m.services.Agent != nil {
+			m.services.Agent.SetPluginRoot(pluginRoot)
+		}
 	}
 	// Vision pre-pass: when images are present and a VisionModel is configured,
 	// route the images to the vision model first. Its text analysis is merged

@@ -544,11 +544,11 @@ func (m *Model) HandleSuggestionKey(msg tea.KeyMsg) (tea.Cmd, bool) {
 			if m.Suggestions.GetSuggestionType() == suggest.TypeFile {
 				currentValue := m.Textarea.Value()
 				if atIdx := strings.LastIndex(currentValue, "@"); atIdx >= 0 {
-					// If the accepted file is an image, convert the @ref to an
-					// inline image token (badge + pending image) instead of
-					// inserting the path as plain text — matching Ctrl+V paste.
-					// The cwd comes from the suggestion engine's working dir.
-					if img, ok := loadImageRef(m.Suggestions.Cwd(), selected); ok {
+					if strings.HasPrefix(selected, "skill:") {
+						newValue := currentValue[:atIdx] + "@" + selected + " "
+						m.Textarea.SetValue(newValue)
+						m.Textarea.CursorEnd()
+					} else if img, ok := loadImageRef(m.Suggestions.Cwd(), selected); ok {
 						label := m.AddPendingImage(img)
 						newValue := currentValue[:atIdx] + label
 						m.Textarea.SetValue(newValue)

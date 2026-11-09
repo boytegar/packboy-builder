@@ -72,6 +72,12 @@ func TestIndexingProgressFlow(t *testing.T) {
 		t.Errorf("expected completion notice in messages: %+v", m.conv.Messages)
 	}
 
+	// Wait for background goroutine to finish before tempdir cleanup
+	if m.indexingCh != nil {
+		for range m.indexingCh {
+		}
+	}
+
 	// Cleanup indexer singleton
 	if def := indexer.Default(); def != nil {
 		_ = def.Close()

@@ -217,6 +217,7 @@ func alreadyInlined(ctx context.Context, fullName string) bool {
 	}
 	msgs := getter()
 	tag := "<command-name>" + fullName + "</command-name>"
+	invocationTag := fmt.Sprintf("<skill-invocation name=%q>", fullName)
 	for i := len(msgs) - 1; i >= 0; i-- {
 		m := msgs[i]
 		// Want the most recent user-typed turn; a tool result is also RoleUser
@@ -224,7 +225,8 @@ func alreadyInlined(ctx context.Context, fullName string) bool {
 		if m.Role != core.RoleUser || m.ToolResult != nil {
 			continue
 		}
-		return strings.HasPrefix(strings.TrimSpace(m.Content), tag)
+		trimmed := strings.TrimSpace(m.Content)
+		return strings.HasPrefix(trimmed, tag) || strings.Contains(trimmed, invocationTag)
 	}
 	return false
 }

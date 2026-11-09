@@ -3,6 +3,27 @@
 All notable changes to Packboy Builder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [v1.23.20] - 2026-11-09
+
+### Added
+- Skill Mention (`@skill:<name>`):
+  - Mention and invoke skills directly inside prompt textarea using `@skill:<name>` or namespaced `@skill:<plugin>:<name>` (`internal/app/input/skill_mention.go`).
+  - Support multi-skill mentions in a single prompt with order preservation and deduplication.
+  - Automatic prompt injection: resolves skills from registry and prepends `<skill-invocation>` prompts before dispatch (`internal/app/update_submit.go`).
+  - Validation guard: validates mentioned skills against registry and blocks dispatch with inline notice if unknown or disabled.
+- TUI / Autocomplete:
+  - Unified `@` autocomplete for both files and skills with `[skill] @skill:<name>` display (`internal/app/kit/suggest/suggest.go`).
+  - Typing `@skill:` filters suggestions directly to available enabled skills with dedicated "Select skill" header.
+  - Tab/Enter completion injects formatted `@skill:<name> ` reference into textarea (`internal/app/input/on_textarea.go`).
+
+### Changed
+- Skill Tool Invocation:
+  - Updated inlining guard in `internal/tool/skill/skill.go` to detect `<skill-invocation>` tags in previous messages, preventing redundant skill execution prompts.
+
+### Fixed
+- Test Stability:
+  - Drained background indexing channel in `TestIndexingProgressFlow` (`internal/app/update_indexer_test.go`) to prevent goroutine race during temp directory cleanup.
+
 ## [v1.23.19] - 2026-11-05
 
 ### Added

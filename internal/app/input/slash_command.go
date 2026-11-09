@@ -954,14 +954,7 @@ func (c *SlashCommandController) handleCompactCommand(_ context.Context, args st
 }
 
 func lookupSkill(svc *skill.Registry, cmd string) (*skill.Skill, bool) {
-	if svc == nil {
-		return nil, false
-	}
-	sk, ok := svc.Get(cmd)
-	if !ok || !sk.IsEnabled() {
-		return nil, false
-	}
-	return sk, true
+	return LookupSkill(svc, cmd)
 }
 
 func unknownCommandResult(cmd string) string {

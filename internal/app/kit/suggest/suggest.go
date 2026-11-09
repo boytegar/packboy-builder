@@ -24,6 +24,13 @@ type Suggestion struct {
 	Description string
 }
 
+type SkillItem struct {
+	Name        string
+	Description string
+}
+
+type SkillProvider func() []SkillItem
+
 type Matcher func(query string) []Suggestion
 
 func suggestionBoxStyle() lipgloss.Style {
@@ -58,6 +65,7 @@ type fileSuggestion struct {
 	Path        string
 	DisplayName string
 	IsDir       bool
+	IsSkill     bool
 }
 
 type State struct {
@@ -70,6 +78,7 @@ type State struct {
 	cwd             string
 	atQuery         string
 	cmdMatcher      Matcher
+	skillProvider   SkillProvider
 
 	allFiles    []fileSuggestion
 	allFilesCwd string
@@ -127,6 +136,10 @@ func (s *State) UpdateSuggestions(input string) {
 	s.atQuery = ""
 }
 
+func (s *State) SetSkillProvider(p SkillProvider) {
+	s.skillProvider = p
+}
+
 const (
 	fileScanMaxResults        = 2000
 	fileScanMaxDirsVisited    = 8000
@@ -135,23 +148,75 @@ const (
 	commandSuggestionViewSize = 8
 )
 
+func (s *State) filterSkills(query string) []fileSuggestion {
+	if s.skillProvider == nil {
+		return nil
+	}
+	allSkills := s.skillProvider()
+	if len(allSkills) == 0 {
+		return nil
+	}
+
+	var results []fileSuggestion
+	queryLower := strings.ToLower(query)
+	isSkillPrefix := strings.HasPrefix(queryLower, "skill:")
+	rawQuery := queryLower
+	if isSkillPrefix {
+		rawQuery = strings.TrimPrefix(queryLower, "skill:")
+	}
+
+	for _, sk := range allSkills {
+		nameLower := strings.ToLower(sk.Name)
+		matched := false
+		if query == "" {
+			matched = true
+		} else if isSkillPrefix {
+			if rawQuery == "" || kit.FuzzyMatch(nameLower, rawQuery) {
+				matched = true
+			}
+		} else {
+			if kit.FuzzyMatch(nameLower, queryLower) ||
+				kit.FuzzyMatch("skill:"+nameLower, queryLower) {
+				matched = true
+			}
+		}
+
+		if matched {
+			results = append(results, fileSuggestion{
+				Path:        "skill:" + sk.Name,
+				DisplayName: "[skill] @skill:" + sk.Name,
+				IsDir:       false,
+				IsSkill:     true,
+			})
+		}
+	}
+
+	sort.SliceStable(results, func(i, j int) bool {
+		return results[i].Path < results[j].Path
+	})
+	return results
+}
+
 func (s *State) updatefileSuggestions(query string) {
 	s.suggestionType = TypeFile
 	s.suggestions = nil
 	s.fileSuggestions = nil
 
-	if s.cwd == "" {
-		s.visible = false
-		return
+	skillMatches := s.filterSkills(query)
+
+	var fileMatches []fileSuggestion
+	queryLower := strings.ToLower(query)
+	// Don't scan files if query specifically targets skills
+	if s.cwd != "" && !strings.HasPrefix(queryLower, "skill:") {
+		if s.allFilesCwd != s.cwd {
+			s.allFiles = s.scanAllFiles()
+			s.allFilesCwd = s.cwd
+		}
+		fileMatches = filterFiles(s.allFiles, query)
+		sortFiles(fileMatches)
 	}
 
-	if s.allFilesCwd != s.cwd {
-		s.allFiles = s.scanAllFiles()
-		s.allFilesCwd = s.cwd
-	}
-
-	s.fileSuggestions = filterFiles(s.allFiles, query)
-	s.sortSuggestions()
+	s.fileSuggestions = append(skillMatches, fileMatches...)
 
 	s.visible = len(s.fileSuggestions) > 0
 	if s.selectedIdx >= len(s.fileSuggestions) {
@@ -254,14 +319,14 @@ func filterFiles(all []fileSuggestion, query string) []fileSuggestion {
 	return filtered
 }
 
-func (s *State) sortSuggestions() {
-	sort.SliceStable(s.fileSuggestions, func(i, j int) bool {
-		depthI := strings.Count(s.fileSuggestions[i].Path, "/")
-		depthJ := strings.Count(s.fileSuggestions[j].Path, "/")
+func sortFiles(files []fileSuggestion) {
+	sort.SliceStable(files, func(i, j int) bool {
+		depthI := strings.Count(files[i].Path, "/")
+		depthJ := strings.Count(files[j].Path, "/")
 		if depthI != depthJ {
 			return depthI < depthJ
 		}
-		return len(s.fileSuggestions[i].Path) < len(s.fileSuggestions[j].Path)
+		return len(files[i].Path) < len(files[j].Path)
 	})
 }
 
@@ -585,9 +650,12 @@ func (s *State) renderfileSuggestions(width int) string {
 
 	var lines []string
 	headerStyle := lipgloss.NewStyle().Foreground(kit.CurrentTheme.TextDim).Bold(true)
-	header := "Import file"
+	header := "Import file / skill"
+	if strings.HasPrefix(strings.ToLower(s.atQuery), "skill:") {
+		header = "Select skill"
+	}
 	if total > viewSize {
-		header = fmt.Sprintf("Import file  %d/%d", s.selectedIdx+1, total)
+		header = fmt.Sprintf("%s  %d/%d", header, s.selectedIdx+1, total)
 	}
 	lines = append(lines, headerStyle.Render(header), "")
 
