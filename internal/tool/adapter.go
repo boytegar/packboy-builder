@@ -164,6 +164,9 @@ func (a *toolAdapter) Execute(ctx context.Context, input map[string]any) (string
 		}
 	}
 	if IsAgentToolName(a.inner.Name()) {
+		if input == nil {
+			input = make(map[string]any)
+		}
 		if a.activityFn != nil {
 			if callID := core.ToolCallIDFromContext(ctx); callID != "" {
 				input["_onActivity"] = ActivityFunc(func(msg string) {

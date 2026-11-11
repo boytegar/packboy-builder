@@ -3,6 +3,26 @@
 All notable changes to Packboy Builder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [v1.23.21] - 2026-11-11
+
+### Added
+- Subagent Accordion & UI:
+  - Agent tool call accordion: subagents automatically collapse upon completion to reduce chat clutter, displaying finished status and execution duration (`internal/app/conv/message.go`).
+  - Active subagent auto-expansion when fewer than 3 agents run concurrently; automatically collapses with single-line running indicator when 3 or more concurrent agents run (`internal/app/conv/message.go`).
+  - Collapsed subagent status line: displays real-time activity and elapsed duration (`⎿ <latest-tool/status> · <elapsed>`) (`internal/app/conv/agent_activity.go`, `internal/app/conv/message.go`).
+  - Execution duration tracking: records duration for tool calls and subagents (`core.ToolResult.Duration`, `ToolExecState.Elapsed`) (`internal/core/message.go`, `internal/app/conv/tool.go`, `internal/app/conv/update.go`).
+  - Agent keyboard navigation: navigate across agent tool calls using `Tab` and `Shift+Tab`, and press `Enter` to expand or collapse the focused subagent accordion (`internal/app/update_keys.go`, `internal/app/conv/model.go`).
+  - Enhanced agent header format: rendered as `◆ <name> [<mode>] · <status> [· <duration>]` (`internal/app/conv/tool_render.go`, `internal/app/conv/message.go`).
+
+### Changed
+- Task Tracker Tooling:
+  - Updated `TaskGet` tool schema description to explicitly require `{}` when listing all tasks to prevent missing argument errors (`internal/tool/tasktools/schema.go`).
+
+### Fixed
+- Tool Execution Robustness:
+  - Added safe fallback to an empty parameter map in `agent.executeToolTask` when `ParseToolInput` returns an error or nil map (`internal/core/agent_impl.go`).
+  - Safe initialization of input map before attaching `_onActivity` callback in `toolAdapter.Execute` for agent tools (`internal/tool/adapter.go`).
+
 ## [v1.23.20] - 2026-11-09
 
 ### Added

@@ -105,6 +105,7 @@ func (m *model) OnToolResult(tr core.ToolResult) *core.ToolResult {
 		Content:    tr.Content,
 		IsError:    tr.IsError,
 		Details:    details,
+		Duration:   tr.Duration,
 	}
 	m.persistOverflow(result)
 	return result

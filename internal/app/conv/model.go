@@ -9,11 +9,14 @@ import (
 )
 
 type OutputModel struct {
-	Spinner      FrameClock
-	MDRenderer   *MDRenderer
-	TaskActivity map[int][]string
-	AgentToUI    *AgentToUI
-	ShowTasks    bool
+	Spinner        FrameClock
+	MDRenderer     *MDRenderer
+	TaskActivity   map[int][]string
+	AgentAccordion map[string]bool
+	AgentFocus     int
+	AgentFocused   bool
+	AgentToUI      *AgentToUI
+	ShowTasks      bool
 }
 
 type Model struct {
@@ -26,10 +29,11 @@ func NewModel(width int) Model {
 	return Model{
 		ConversationModel: NewConversation(),
 		OutputModel: OutputModel{
-			Spinner:    newFrameClock(),
-			MDRenderer: NewMDRenderer(width),
-			AgentToUI:  agentUI,
-			ShowTasks:  true,
+			Spinner:        newFrameClock(),
+			MDRenderer:     NewMDRenderer(width),
+			AgentToUI:      agentUI,
+			AgentAccordion: make(map[string]bool),
+			ShowTasks:      true,
 		},
 	}
 }

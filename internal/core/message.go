@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // NewMessageID returns a fresh short hex identifier for a Message.
@@ -224,12 +225,13 @@ type ReasoningItem struct {
 
 // ToolResult is the outcome of a tool execution.
 type ToolResult struct {
-	ToolCallID   string `json:"tool_call_id"`
-	ToolName     string `json:"tool_name,omitempty"`
-	Content      string `json:"content"`
-	IsError      bool   `json:"is_error,omitempty"`
-	HookResponse any    `json:"-"`
-	Details      any    `json:"-"`
+	ToolCallID   string        `json:"tool_call_id"`
+	ToolName     string        `json:"tool_name,omitempty"`
+	Content      string        `json:"content"`
+	IsError      bool          `json:"is_error,omitempty"`
+	HookResponse any           `json:"-"`
+	Details      any           `json:"-"`
+	Duration     time.Duration `json:"duration,omitempty"`
 }
 
 // --- Constructors ---

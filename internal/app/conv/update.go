@@ -267,6 +267,7 @@ func applyPostTool(rt Runtime, m *Model, ev core.Event) tea.Cmd {
 		m.TaskActivity = nil
 	}
 	batchComplete := m.Tool.MarkComplete(tr.ToolCallID)
+	tr.Duration = m.Tool.Elapsed(tr.ToolCallID)
 	// A tool that completed just before the user pressed Esc may have its
 	// PostToolEvent still buffered in the outbox when handleStreamCancel
 	// runs — cancelPendingToolCalls then writes a cancelled-result row for

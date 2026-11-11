@@ -593,7 +593,10 @@ type ToolCallsParams struct {
 	CurrentIdx        int
 	// ToolStartedAt maps a running tool call's ID to when it began executing,
 	// for the live elapsed timer on its row. Only in-flight calls appear.
-	ToolStartedAt map[string]time.Time
+	// AgentAccordion overrides automatic expansion for each agent tool-call ID.
+	AgentAccordion   map[string]bool
+	ActiveAgentCount int
+	ToolStartedAt    map[string]time.Time
 	// ToolProgress maps a running command's ID to its latest output counter,
 	// shown next to the timer. Empty for calls that have produced no output.
 	ToolProgress map[string]string
@@ -619,6 +622,7 @@ type ToolResultData struct {
 	ToolInput   string
 	Width       int
 	Details     any
+	Duration    time.Duration
 	// Nested indicates this result is rendering immediately below its tool call.
 	// Nested results show a terminal state without repeating the tool name.
 	Nested bool
@@ -645,20 +649,62 @@ func RenderToolCalls(params ToolCallsParams) string {
 		}
 		if tool.IsAgentToolName(tc.Name) {
 			agent := parseAgentInput(tc.Input)
-			label := formatAgentLabel(agent)
 			color := configuredAgentColor(agent, params.AgentColors)
 			_, hasResult := params.ResultMap[tc.ID]
+			idx := pendingCallIndex(tc.ID, params.PendingCalls)
+			expanded := agentExpanded(tc.ID, idx, hasResult, params)
+			mode := agentMode(tc.Input, nil)
+			activity := []string(nil)
+			if idx >= 0 {
+				activity = params.TaskActivity[idx]
+				mode = agentMode(tc.Input, activity)
+			}
+			name := agent.Name
+			if strings.TrimSpace(name) == "" {
+				name = displayAgentName("", mode)
+			}
+			label := "◆ " + name
+			if mode != "" {
+				label += " [" + mode + "]"
+			}
+			if hasResult {
+				label += " · done"
+				if d := formatToolDuration(params.ResultMap[tc.ID].Duration); d != "" {
+					label += " · " + d
+				}
+			} else {
+				label += " · running"
+				if started, ok := params.ToolStartedAt[tc.ID]; ok {
+					if elapsed := formatElapsedTime(started); elapsed != "" {
+						label += " · " + elapsed
+					}
+				}
+			}
 			if hasResult {
 				sb.WriteString(renderAgentToolLine(label, params.Width, "●", color) + "\n")
 			} else {
 				sb.WriteString(renderAgentToolLine(label, params.Width, agentIcon(params.Blink), color))
-				if !params.ToolCallsExpanded && params.Interactive {
+				if !expanded && params.Interactive {
 					sb.WriteString(ThinkingStyle.Render("  (ctrl+o to expand)"))
 				}
 				sb.WriteString("\n")
 			}
-			if params.ToolCallsExpanded && !hasResult {
+			if expanded && !hasResult {
 				sb.WriteString(formatAgentDefinition(agent, params.Width))
+			} else if !hasResult && idx >= 0 {
+				activity := params.TaskActivity[idx]
+				latest := latestAgentTool(activity)
+				if latest == "" {
+					latest = agentStatus(activity)
+				}
+				elapsed := ""
+				if started, ok := params.ToolStartedAt[tc.ID]; ok {
+					elapsed = formatElapsedTime(started)
+				}
+				if elapsed != "" {
+					latest += " · " + elapsed
+				}
+				sb.WriteString(toolResultStyle.Render("  ⎿  "+latest) + "\n")
 			}
 		} else if params.ToolCallsExpanded {
 			toolLine := renderToolLine(tc.Name, params.Width)
@@ -732,19 +778,56 @@ func RenderToolCalls(params ToolCallsParams) string {
 			sb.WriteString(renderDecision(resultData.Decision))
 			sb.WriteString(RenderToolResultInline(resultData, params.MDRenderer))
 		} else if tool.IsAgentToolName(tc.Name) {
-			limit := maxCompactAgentToolLines
-			if params.ParallelMode {
-				limit = maxParallelAgentToolLines
+			idx := pendingCallIndex(tc.ID, params.PendingCalls)
+			expanded := agentExpanded(tc.ID, idx, false, params)
+			if expanded {
+				limit := maxCompactAgentToolLines
+				if params.ParallelMode {
+					limit = maxParallelAgentToolLines
+				}
+				sb.WriteString(renderAgentActivityInline(tc, params.PendingCalls, params.TaskActivity, false, limit, AgentStats{Model: params.ModelName, InputTokens: params.InputTokens, OutputTokens: params.OutputTokens}))
+			} else if idx >= 0 {
+				activity := params.TaskActivity[idx]
+				latest := latestAgentTool(activity)
+				if latest == "" {
+					latest = agentStatus(activity)
+				}
+				elapsed := ""
+				if started, ok := params.ToolStartedAt[tc.ID]; ok {
+					elapsed = formatElapsedTime(started)
+				}
+				line := "  ⎿  " + latest
+				if elapsed != "" {
+					line += " · " + elapsed
+				}
+				sb.WriteString(toolResultStyle.Render(line) + "\n")
 			}
-			sb.WriteString(renderAgentActivityInline(tc, params.PendingCalls, params.TaskActivity, params.ToolCallsExpanded, limit, AgentStats{
-				Model:        params.ModelName,
-				InputTokens:  params.InputTokens,
-				OutputTokens: params.OutputTokens,
-			}))
 		}
 	}
 
 	return sb.String()
+}
+
+func agentExpanded(id string, pendingIdx int, hasResult bool, params ToolCallsParams) bool {
+	if override, ok := params.AgentAccordion[id]; ok {
+		return override
+	}
+	if hasResult {
+		return false // done agents autocollapse unless explicitly reopened.
+	}
+	return pendingIdx >= 0 && params.ActiveAgentCount < 3
+}
+
+func formatToolDuration(d time.Duration) string {
+	if d < time.Second {
+		return ""
+	}
+	minutes := int(d.Minutes())
+	seconds := int(d.Seconds()) % 60
+	if minutes > 0 {
+		return fmt.Sprintf("%dm %ds", minutes, seconds)
+	}
+	return fmt.Sprintf("%ds", seconds)
 }
 
 func toolCallIcon(tc core.ToolCall, pendingCalls []core.ToolCall, currentIdx int, parallelMode bool, spinnerView string) string {

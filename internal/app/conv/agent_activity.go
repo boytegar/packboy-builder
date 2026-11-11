@@ -27,6 +27,25 @@ type AgentStats struct {
 
 // renderAgentActivity renders the most recent agent activity lines,
 // capped at maxAgentActivityLines to keep the view height bounded.
+func pendingCallIndex(id string, calls []core.ToolCall) int {
+	for i, call := range calls {
+		if call.ID == id {
+			return i
+		}
+	}
+	return -1
+}
+
+func latestAgentTool(activity []string) string {
+	for i := len(activity) - 1; i >= 0; i-- {
+		line := strings.TrimSpace(activity[i])
+		if isAgentToolLine(line) {
+			return line
+		}
+	}
+	return ""
+}
+
 func renderAgentActivity(activity []string) string {
 	if len(activity) == 0 {
 		return ""

@@ -637,7 +637,10 @@ func (a *agent) executeToolTask(ctx context.Context, t agentToolTask) (result to
 	// Stamp PreTool at real start so each row's elapsed timer is independent
 	// under mixed/parallel batches (not the batch-resolve wall clock).
 	a.emit(ctx, PreToolEvent(t.call))
-	params, _ := ParseToolInput(t.call.Input)
+	params, err := ParseToolInput(t.call.Input)
+	if err != nil || params == nil {
+		params = map[string]any{}
+	}
 	execCtx := WithToolCallID(ctx, t.call.ID)
 	content, err := t.tool.Execute(execCtx, params)
 	return toolTaskOutput{content, err}

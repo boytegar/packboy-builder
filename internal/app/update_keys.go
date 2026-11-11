@@ -14,6 +14,7 @@ import (
 
 	"github.com/boytegar/packboy-builder/internal/app/kit"
 	"github.com/boytegar/packboy-builder/internal/llm"
+	"github.com/boytegar/packboy-builder/internal/tool"
 )
 
 const ctrlODoubleTapWindow = 300 * time.Millisecond
@@ -145,7 +146,12 @@ func statusPanelScrollStep(viewport int) int {
 // updateTextarea as plain text input.
 func (m *model) handleTextareaShortcut(msg tea.KeyMsg) (tea.Cmd, bool) {
 	switch msg.String() {
-	case "tab", "right":
+	case "tab":
+		if agentCount := len(m.agentCallIDs()); agentCount > 0 {
+			m.conv.AgentFocused = true
+			m.conv.AgentFocus = (m.conv.AgentFocus + 1) % agentCount
+			return nil, true
+		}
 		if m.userInput.PromptSuggestion.Text != "" && m.userInput.Textarea.Value() == "" {
 			m.userInput.Textarea.SetValue(m.userInput.PromptSuggestion.Text)
 			m.userInput.Textarea.CursorEnd()
@@ -154,6 +160,11 @@ func (m *model) handleTextareaShortcut(msg tea.KeyMsg) (tea.Cmd, bool) {
 		}
 
 	case "shift+tab":
+		if agentCount := len(m.agentCallIDs()); agentCount > 0 {
+			m.conv.AgentFocused = true
+			m.conv.AgentFocus = (m.conv.AgentFocus - 1 + agentCount) % agentCount
+			return nil, true
+		}
 		if !m.conv.Stream.Active && !m.userInput.Approval.IsActive() &&
 			!m.conv.Modal.Question.IsActive() &&
 			!m.userInput.Provider.Selector.IsActive() && !m.userInput.Suggestions.IsVisible() {
@@ -260,6 +271,10 @@ func (m *model) handleTextareaShortcut(msg tea.KeyMsg) (tea.Cmd, bool) {
 		}
 
 	case "enter":
+		if m.conv.AgentFocused && len(m.agentCallIDs()) > 0 {
+			m.toggleFocusedAgent()
+			return nil, true
+		}
 		return m.handleSubmit(), true
 	}
 	// Newline keys deliberately fall through to the textarea, which owns them
@@ -278,6 +293,36 @@ func (m *model) cycleThinkingEffort() tea.Cmd {
 
 	m.env.SetThinkingEffort(next)
 	return nil
+}
+
+func (m *model) toggleFocusedAgent() {
+	ids := m.agentCallIDs()
+	if len(ids) == 0 {
+		return
+	}
+	idx := m.conv.AgentFocus
+	if idx < 0 || idx >= len(ids) {
+		idx = 0
+		m.conv.AgentFocus = idx
+	}
+	id := ids[idx]
+	if m.conv.AgentAccordion == nil {
+		m.conv.AgentAccordion = make(map[string]bool)
+	}
+	m.conv.AgentAccordion[id] = !m.conv.AgentAccordion[id]
+	m.reflowCommitted()
+}
+
+func (m *model) agentCallIDs() []string {
+	var ids []string
+	for _, msg := range m.conv.Messages {
+		for _, call := range msg.ToolCalls {
+			if tool.IsAgentToolName(call.Name) {
+				ids = append(ids, call.ID)
+			}
+		}
+	}
+	return ids
 }
 
 func (m *model) handleCtrlO() tea.Cmd {

@@ -59,9 +59,9 @@ Tips:
 func (t *TrackerGetTool) Schema() core.ToolSchema {
 	return core.ToolSchema{
 		Name: "TaskGet",
-		Description: `Read tasks. Omit taskId to list every task; pass a taskId for one task's full details.
+		Description: `Read tasks. To list every task, call TaskGet with an explicit empty argument object: {}. Pass a taskId only for one task's full details.
 
-List mode (no taskId):
+List mode (TaskGet({})):
 - Check overall progress, or find the next available task after finishing one
 - Returns one summary line per task (id, status, owner); work in ID order, lowest first
 - Find blocked tasks whose dependencies still need resolving

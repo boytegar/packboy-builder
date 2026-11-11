@@ -1097,6 +1097,15 @@ func formatAgentLabel(agent agentInput) string {
 		return "Agent"
 	}
 
+	name := agent.Name
+	if strings.TrimSpace(name) == "" {
+		name = displayAgentName("", agent.Mode)
+	}
+	mode := strings.ToLower(strings.TrimSpace(agent.Mode))
+	badge := ""
+	if mode != "" {
+		badge = " [" + mode + "]"
+	}
 	desc := ""
 	if agent.Description != "" {
 		desc = conciseAgentDescription(agent.Description)
@@ -1105,9 +1114,9 @@ func formatAgentLabel(agent agentInput) string {
 	}
 
 	if desc != "" {
-		return fmt.Sprintf("Agent - %s: %s", agent.Name, desc)
+		return fmt.Sprintf("◆ %s%s · %s", name, badge, desc)
 	}
-	return fmt.Sprintf("Agent - %s", agent.Name)
+	return fmt.Sprintf("◆ %s%s", name, badge)
 }
 
 func conciseAgentDescription(desc string) string {

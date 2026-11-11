@@ -75,6 +75,10 @@ func (m *model) View() tea.View {
 				return func() tea.Msg { return scrollMsg{delta: -scrollStep} }
 			}
 		case tea.MouseClickMsg:
+			// Agent accordions deliberately do not toggle on a generic chat click.
+			// chatView retains rendered ANSI blocks, not semantic row→tool-call bounds;
+			// guessing from Y toggles the wrong agent after wrapping, scrolling, or
+			// tracker insertion. Add hit-testing only with renderer-produced bounds.
 			// Press on the bar column: begin a thumb interaction. The row
 			// decides track page vs thumb grab; onScrollbar resolves it.
 			if mouse.Button == tea.MouseLeft && mouse.X == barCol {
@@ -576,9 +580,11 @@ func (m model) messageRenderParams() conv.RenderContext {
 		OutputTokens: m.env.OutputTokens,
 
 		// Decorations
-		AgentColors:  m.agentColors(),
-		TaskActivity: m.conv.TaskActivity,
-		TaskOwnerMap: buildTaskOwnerMap(m.services.Tracker.List()),
+		AgentColors:      m.agentColors(),
+		AgentAccordion:   m.conv.AgentAccordion,
+		ActiveAgentCount: len(m.conv.Tool.PendingCalls),
+		TaskActivity:     m.conv.TaskActivity,
+		TaskOwnerMap:     buildTaskOwnerMap(m.services.Tracker.List()),
 
 		// Modal interlock
 		InteractivePromptActive: m.conv.Modal.Question != nil && m.conv.Modal.Question.IsActive(),

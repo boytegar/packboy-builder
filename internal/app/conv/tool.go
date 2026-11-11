@@ -27,7 +27,8 @@ type ToolExecState struct {
 	// keyed by tool-call ID. The view reads it to show a live elapsed timer
 	// on a running row, so a long command no longer looks stuck. Only
 	// in-flight calls appear; it is cleared with every new batch.
-	StartedAt map[string]time.Time
+	StartedAt   map[string]time.Time
+	CompletedAt map[string]time.Time
 	// Progress holds the latest output counter of a running command ("1.2k
 	// lines"), keyed by tool-call ID — the replaceable companion to the
 	// elapsed timer, showing output is actually flowing. Cleared with StartedAt.
@@ -57,6 +58,7 @@ func (t *ToolExecState) Reset() {
 	}
 	t.ClearPending()
 	t.StartedAt = nil
+	t.CompletedAt = nil
 	t.Progress = nil
 	t.Ctx = nil
 	t.Cancel = nil
@@ -64,6 +66,7 @@ func (t *ToolExecState) Reset() {
 
 func (t *ToolExecState) Track(calls []core.ToolCall) {
 	t.StartedAt = nil
+	t.CompletedAt = nil
 	t.Progress = nil
 	t.Completed = nil
 	if len(calls) == 0 {
@@ -132,6 +135,10 @@ func (t *ToolExecState) MarkComplete(toolCallID string) bool {
 	if t.Completed == nil {
 		t.Completed = make(map[string]bool, len(t.PendingCalls))
 	}
+	if t.CompletedAt == nil {
+		t.CompletedAt = make(map[string]time.Time)
+	}
+	t.CompletedAt[toolCallID] = time.Now()
 	t.Completed[toolCallID] = true
 	// Advance sequential spinner cursor past consecutive finished calls.
 	for t.CurrentIdx < len(t.PendingCalls) && t.Completed[t.PendingCalls[t.CurrentIdx].ID] {
@@ -142,6 +149,15 @@ func (t *ToolExecState) MarkComplete(toolCallID string) bool {
 	}
 	t.ClearPending()
 	return true
+}
+
+func (t *ToolExecState) Elapsed(toolCallID string) time.Duration {
+	started, startedOK := t.StartedAt[toolCallID]
+	finished, finishedOK := t.CompletedAt[toolCallID]
+	if !startedOK || !finishedOK || finished.Before(started) {
+		return 0
+	}
+	return finished.Sub(started)
 }
 
 func (t *ToolExecState) ClearPending() {

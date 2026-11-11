@@ -46,9 +46,11 @@ type RenderContext struct {
 	OutputTokens int
 
 	// ── Decorations (color / activity maps) ─────────────────────
-	AgentColors  map[string]string
-	TaskActivity map[int][]string
-	TaskOwnerMap map[string]string
+	AgentColors      map[string]string
+	TaskActivity     map[int][]string
+	AgentAccordion   map[string]bool
+	ActiveAgentCount int
+	TaskOwnerMap     map[string]string
 
 	// ── Modal interlock — suppress chrome under a tool prompt ───
 	InteractivePromptActive bool
@@ -126,6 +128,7 @@ func PrecomputeInlinedResults(messages []core.ChatMessage, from int) inlinedTool
 				Expanded: next.Expanded,
 				Decision: next.Decision,
 				Details:  next.ToolResult.Details,
+				Duration: next.ToolResult.Duration,
 			}
 		}
 	}
@@ -260,6 +263,8 @@ func renderAssistantWithTools(p RenderContext, msg core.ChatMessage, idx int, is
 		ResultMap:         resultMap,
 		ParallelMode:      len(p.PendingCalls) > 1,
 		TaskActivity:      p.TaskActivity,
+		AgentAccordion:    p.AgentAccordion,
+		ActiveAgentCount:  p.ActiveAgentCount,
 		PendingCalls:      p.PendingCalls,
 		CurrentIdx:        p.CurrentIdx,
 		ToolStartedAt:     p.ToolStartedAt,

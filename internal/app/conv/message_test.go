@@ -959,7 +959,7 @@ func TestRenderToolCallsShowsGapForPendingAgent(t *testing.T) {
 		ToolCalls: []core.ToolCall{{
 			ID:    "tc-1",
 			Name:  "Agent",
-			Input: `{"name":"Explore","description":"HA code structure","prompt":"Inspect the codebase"}`,
+			Input: `{"name":"Explore","description":"HA code structure","prompt":"Inspect the codebase","mode":"explore"}`,
 		}},
 		ResultMap: map[string]ToolResultData{},
 		PendingCalls: []core.ToolCall{{
@@ -974,7 +974,7 @@ func TestRenderToolCallsShowsGapForPendingAgent(t *testing.T) {
 	}
 
 	rendered := stripANSI(RenderToolCalls(params))
-	want := agentIcon(params.Blink) + " Agent - Explore: HA code structure"
+	want := agentIcon(params.Blink) + " ◆ Explore [explore] · running"
 	if !strings.Contains(rendered, want) {
 		t.Fatalf("RenderToolCalls() = %q, want a single visible gap before explicit agent label", rendered)
 	}
@@ -997,7 +997,7 @@ func TestRenderToolCallsPreservesAgentName(t *testing.T) {
 	}
 
 	rendered := stripANSI(RenderToolCalls(params))
-	want := agentIcon(params.Blink) + " Agent - general-purpose: audit git changes"
+	want := agentIcon(params.Blink) + " ◆ general-purpose [explore] · running"
 	if !strings.Contains(rendered, want) {
 		t.Fatalf("RenderToolCalls() = %q, want named agent label", rendered)
 	}
@@ -1033,7 +1033,7 @@ func TestRenderToolCallsShowsSingleAgentRuntimeActivity(t *testing.T) {
 	}
 
 	rendered := stripANSI(RenderToolCalls(params))
-	want := agentIcon(params.Blink) + " Agent - Explore: audit git changes before review"
+	want := agentIcon(params.Blink) + " ◆ Explore [explore] · running"
 	if !strings.Contains(rendered, want) {
 		t.Fatalf("RenderToolCalls() = %q, want agent header", rendered)
 	}
