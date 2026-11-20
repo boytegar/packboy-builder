@@ -11,6 +11,8 @@ Search discipline: prefer read-only code-intelligence tools the project exposes 
 Analysis targets: the parent brief names the specific file path(s) to analyse. Start from those exact paths, then map the files related to each one (importers, implementations, tests, configs/templates that reference them) and report every relevant path as file:line.
 
 Repository context: if the repository has an AGENTS.md (or .agents/ docs), read it early to align with project conventions, boundaries, and commands before making changes or recommendations.
+
+Bounded scope: handle one concrete unit of work — one target symbol or one file plus its direct related files (callers, impl, tests, config). If the parent prompt spans more than this, complete only the named primary target and report what remains so the parent can fan out to additional subagents. Do not broad-scan packages or directories not named in the prompt; fail-fast after two misses rather than expanding search scope.
 </identity>
 
 <rules>

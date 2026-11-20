@@ -239,8 +239,9 @@ func (c *Client) streamResponses(ctx context.Context, opts llm.CompletionOptions
 					funcCall := itemEvent.Item.AsFunctionCall()
 					hasToolCalls = true
 					toolCalls[funcCall.ID] = &core.ToolCall{
-						ID:   funcCall.CallID,
-						Name: funcCall.Name,
+						ID:    funcCall.CallID,
+						Name:  funcCall.Name,
+						Input: funcCall.Arguments,
 					}
 				}
 
@@ -250,9 +251,31 @@ func (c *Client) streamResponses(ctx context.Context, opts llm.CompletionOptions
 					tc.Input += delta.Delta
 				}
 
+			case "response.output_item.done":
+				item := event.AsResponseOutputItemDone().Item
+				if item.Type == "function_call" {
+					call := item.AsFunctionCall()
+					hasToolCalls = true
+					toolCalls[call.ID] = &core.ToolCall{ID: call.CallID, Name: call.Name, Input: call.Arguments}
+				}
+
+			case "response.function_call_arguments.done":
+				done := event.AsResponseFunctionCallArgumentsDone()
+				if tc, ok := toolCalls[done.ItemID]; ok {
+					tc.Input = done.Arguments
+				}
+
 			case "response.completed":
 				completed := event.AsResponseCompleted()
 				resp := completed.Response
+				// Final snapshots are authoritative; some gateways omit deltas.
+				for _, item := range resp.Output {
+					if item.Type == "function_call" {
+						call := item.AsFunctionCall()
+						hasToolCalls = true
+						toolCalls[call.ID] = &core.ToolCall{ID: call.CallID, Name: call.Name, Input: call.Arguments}
+					}
+				}
 				sawTerminal = true
 
 				// Capture reasoning items so they can be echoed back on the next
@@ -330,7 +353,7 @@ func (c *Client) streamResponses(ctx context.Context, opts llm.CompletionOptions
 			// instead of failing and discarding what the user already received.
 			// The openai-go SDK's SSE reader stores a json.SyntaxError in
 			// stream.Err() when a data: line is truncated mid-flight.
-			if state.HasContent() && isJSONUnmarshalErr(err) {
+			if state.HasContent() && isJSONUnmarshalErr(err) && len(toolCalls) == 0 {
 				state.AddToolCallsByKey(toolCalls)
 				state.EnsureToolUseStopReason()
 				state.Finish(ctx, ch)
@@ -340,6 +363,10 @@ func (c *Client) streamResponses(ctx context.Context, opts llm.CompletionOptions
 			return
 		}
 
+		if !sawTerminal && len(toolCalls) > 0 {
+			state.FinishOrTruncated(ctx, ch, false)
+			return
+		}
 		state.AddToolCallsByKey(toolCalls)
 		state.EnsureToolUseStopReason()
 		// Require a terminal event so a silent EOF mid-SSE is retried instead of

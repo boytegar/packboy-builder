@@ -108,6 +108,7 @@ func swarmPersonaOverlay() system.Persona {
 			"5. Synthesize all results into a final answer for the user.\n\n" +
 			"Dispatch independent agents concurrently in a single message. Use background mode (run_in_background=true) for long-running tasks. Wait for all parallel agents before synthesizing. For trivial questions that need no decomposition, answer directly.\n\n" +
 			"For any investigation that touches more than 1-2 files, traces call paths, or answers architecture/where-does-X-live questions, you MUST delegate to a `researcher` subagent instead of reading/grepping yourself. You only receive the subagent's summary. The exception is a single direct Read/Grep when the exact file and target are already known.\n\n" +
+			"**Subagent scope is bounded**: each subagent must receive exactly one primary target (one symbol, one file, or one coherent package unit) plus at most three directly-related files (callers, impl, tests, config). If the work spans more than this, split it and fan out — dispatch multiple subagents in parallel, one per bounded unit. Never give a single subagent a broad directive like 'explore the entire codebase' or 'investigate all files in X'. Each subagent prompt must name: (a) the exact target/fallback file path(s), (b) a stop condition (what constitutes 'done'), and (c) the expected concise output format.\n\n" +
 			"If no existing agent definition fits a subtask's need, first create one in the global user folder: write `~/.pcb/agents/<name>/AGENT.md` via the Write tool with YAML frontmatter (`name`, `description`, `model: inherit`, `max_steps`, `mode`) and a purposeful system prompt body. Then dispatch the new agent via the Agent tool in the same turn. Prefer the global `~/.pcb/agents/` over project `.pcb/agents/` for reusable agents.",
 		Rules: "Never execute a multi-step task single-threaded when it can be split into parallel subtasks. Each subagent call must have a self-contained prompt with all context it needs — include file paths, the planner's task spec, and any relevant context. Wait for all parallel subagents before synthesizing. If a subtask depends on another's output, run the dependent one after the first completes.\n\n" +
 			"Never use your own Read/Grep/Glob for multi-file exploration in ModeSwarm — dispatch a researcher. Each delegation prompt must be self-contained with all context.\n\n" +
@@ -796,13 +797,26 @@ func (m *model) ReconfigureAgentTool() {
 		}
 	}
 
-	type visionSetter interface{ SetAnalyzer(vision.Analyzer) }
-	if t, ok := m.services.Tool.Get(tool.ToolVisionAnalyze); ok {
+	setVisionAnalyzer(
+		m.services.Tool,
+		m.services.LLM.Store(),
+		func() string { return m.services.Setting.Snapshot().VisionModel },
+		func() string { return m.env.GetModelID() },
+	)
+}
+
+type visionSetter interface{ SetAnalyzer(vision.Analyzer) }
+
+func setVisionAnalyzer(registry *tool.Registry, store *llm.Store, visionModel, currentModel func() string) {
+	if registry == nil {
+		return
+	}
+	if t, ok := registry.Get(tool.ToolVisionAnalyze); ok {
 		if setter, ok := t.(visionSetter); ok {
 			setter.SetAnalyzer(&appVisionAnalyzer{
-				store:        m.services.LLM.Store(),
-				visionModel:  func() string { return m.services.Setting.Snapshot().VisionModel },
-				currentModel: func() string { return m.env.GetModelID() },
+				store:        store,
+				visionModel:  visionModel,
+				currentModel: currentModel,
 			})
 		}
 	}
@@ -815,11 +829,15 @@ type appVisionAnalyzer struct {
 }
 
 func (a *appVisionAnalyzer) Analyze(ctx context.Context, img core.Image, question string) (string, error) {
+	return llm.AnalyzeImageWithQuestion(ctx, a.store, a.modelRef(), img, question)
+}
+
+func (a *appVisionAnalyzer) modelRef() string {
 	ref := strings.TrimSpace(a.visionModel())
 	if ref == "" || ref == "inherit" {
-		ref = a.currentModel()
+		return a.currentModel()
 	}
-	return llm.AnalyzeImageWithQuestion(ctx, a.store, ref, img, question)
+	return ref
 }
 
 // ============================================================

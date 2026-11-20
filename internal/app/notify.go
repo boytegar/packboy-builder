@@ -123,7 +123,8 @@ func taskCompletionMessage(info task.TaskInfo) (broker.Message, bool) {
 	case result != "":
 		b.WriteString(tool.EscapeXMLText(result))
 	}
-	b.WriteString("\n</task-notification>")
+	b.WriteString("\n</task-notification>\n")
+	b.WriteString("<continuation>Background work has reached a terminal state. Continue the parent task now: assess this result, dispatch any newly-unblocked dependent work, or synthesize the user-facing response. Do not end the conversation solely because this notification arrived.</continuation>")
 
 	return broker.Message{
 		From:    info.ID,

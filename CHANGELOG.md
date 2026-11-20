@@ -3,6 +3,30 @@
 All notable changes to Packboy Builder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [v1.23.22] - 2026-11-17
+
+### Added
+- Swarm Subagent Guardrails:
+  - Bounded subagent scope enforcement: swarm persona now requires each subagent to receive exactly one primary target (one symbol, file, or coherent package unit) plus at most three directly-related files, with fan-out dispatch for larger scopes (`internal/app/agent.go`).
+  - Mandatory subagent prompt contract: every delegation prompt must name exact target/fallback file paths, a stop condition, and the expected output format (`internal/app/agent.go`).
+  - Subagent identity bounded-scope rule: subagents complete only the named primary target and report remaining work for the parent to fan out; no broad-scanning packages beyond prompt scope, fail-fast after two misses (`internal/core/system/catalog.go`).
+  - Background task continuation directive: task-completion notifications now append a `<continuation>` tag instructing the parent to re-assess the result, dispatch newly-unblocked dependent work, or synthesize the user-facing response instead of ending the conversation (`internal/app/notify.go`).
+  - Agent tool schema: subagent prompt requirements (target/fallback paths, stop condition, output format) documented in the Agent tool description (`internal/tool/agent/`).
+
+### Changed
+- TUI:
+  - Removed prompt body rendering from expanded agent tool call view to reduce noise and output clutter (`internal/app/conv/tool_render.go`).
+  - AGENTS.md subagent dispatch protocol: parent creates a tracking task per subagent dispatch, updates active form during execution, and marks completion only after successful results (`AGENTS.md`).
+
+### Fixed
+- Tool-call reliability:
+  - Validates required tool arguments before execution through both prepared and runtime adapter paths; required path/command fields now reject missing, empty, and whitespace-only values without echoing supplied values (`internal/tool/call.go`, `internal/tool/adapter.go`, `internal/tool/fs/schema.go`, `internal/tool/git/git.go`).
+  - Preserves late-arriving tool-call IDs and names in OpenAI-compatible chat streams, rather than retaining incomplete initial metadata (`internal/llm/openaicompat/stream.go`).
+  - Treats tool calls from interrupted or malformed provider streams as truncated, preventing partially received calls from executing; text-only malformed-stream recovery remains supported (`internal/llm/openaicompat/stream.go`, `internal/llm/openai/client.go`).
+  - Uses completed OpenAI Responses API function-call snapshots as authoritative arguments, including providers that omit argument deltas (`internal/llm/openai/client.go`).
+- Test Coverage:
+  - Added regression tests for tool argument preflight, incomplete provider streams, final response snapshots, swarm persona bounded scope (`internal/app/agent_swarm_test.go`), task-notification continuation wake (`internal/app/notify_test.go`), and subagent identity bounded scope (`internal/core/system/builder_test.go`); updated subagent identity golden testdata (`internal/core/system/testdata/`).
+
 ## [v1.23.21] - 2026-11-11
 
 ### Added

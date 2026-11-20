@@ -97,6 +97,30 @@ func drain(ch <-chan llm.StreamChunk) []llm.StreamChunk {
 	return chunks
 }
 
+func TestResponsesUsesFinalToolArguments(t *testing.T) {
+	item := `{"type":"function_call","id":"fc1","call_id":"tc1","name":"Read","arguments":"{\"file_path\":\"main.go\"}"}`
+	for _, snapshot := range []string{
+		`data: {"type":"response.output_item.done","output_index":0,"item":` + item + "}\n\n",
+		"",
+	} {
+		body := `data: {"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","id":"fc1","call_id":"tc1","name":"Read","arguments":""}}` + "\n\n" + snapshot +
+			`data: {"type":"response.completed","response":{"id":"resp1","status":"completed","output":[` + item + "]}}\n\n"
+		client := newTestClient(&captureStreamingTransport{stream: body})
+		var done *llm.CompletionResponse
+		for _, chunk := range drain(client.Stream(context.Background(), llm.CompletionOptions{Model: "test"})) {
+			if chunk.Type == llm.ChunkTypeError {
+				t.Fatal(chunk.Error)
+			}
+			if chunk.Type == llm.ChunkTypeDone {
+				done = chunk.Response
+			}
+		}
+		if done == nil || len(done.ToolCalls) != 1 || done.ToolCalls[0].Input != `{"file_path":"main.go"}` {
+			t.Fatalf("final arguments lost: %+v", done)
+		}
+	}
+}
+
 func TestOpenAIThinkingEfforts(t *testing.T) {
 	client := newTestClient(&captureStreamingTransport{})
 	got := client.ThinkingEfforts("gpt-5.6-sol")

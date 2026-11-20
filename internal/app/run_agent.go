@@ -61,6 +61,19 @@ func RunAgent(opts AgentRunOptions) error {
 		}
 	}
 
+	setVisionAnalyzer(
+		tool.Default(),
+		llm.Default().Store(),
+		func() string {
+			data, err := setting.Load()
+			if err != nil || data == nil {
+				return ""
+			}
+			return data.VisionModel
+		},
+		func() string { return modelID },
+	)
+
 	// Run through the full subagent pipeline so headless invocations get the
 	// same permission gate (deny_tools / confirmation floor / allow_tools / mode)
 	// as TUI-spawned subagents.

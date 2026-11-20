@@ -88,6 +88,12 @@ func StreamChatCompletions(ctx context.Context, cfg ChatStreamConfig) <-chan llm
 					if _, exists := toolCalls[idx]; !exists {
 						toolCalls[idx] = &core.ToolCall{ID: tc.ID, Name: tc.Function.Name}
 					}
+					if tc.ID != "" {
+						toolCalls[idx].ID = tc.ID
+					}
+					if tc.Function.Name != "" {
+						toolCalls[idx].Name = tc.Function.Name
+					}
 					if tc.Function.Arguments != "" {
 						toolCalls[idx].Input += tc.Function.Arguments
 					}
@@ -115,7 +121,7 @@ func StreamChatCompletions(ctx context.Context, cfg ChatStreamConfig) <-chan llm
 			// input") in stream.Err() when a data: line is truncated. When
 			// that happens mid-stream, finish with the partial content the
 			// user already received instead of discarding it.
-			if isJSONSyntaxError(err) && state.HasContent() {
+			if isJSONSyntaxError(err) && state.HasContent() && len(toolCalls) == 0 {
 				log.LogError(cfg.ProviderName, err)
 				state.AddToolCallsSorted(toolCalls)
 				state.EnsureToolUseStopReason()
@@ -126,6 +132,12 @@ func StreamChatCompletions(ctx context.Context, cfg ChatStreamConfig) <-chan llm
 			return
 		}
 
+		// A tool delta is not a terminal signal. Never execute calls from a
+		// disconnected stream, even when their partial input happens to parse.
+		if !sawFinish && len(toolCalls) > 0 {
+			state.FinishOrTruncated(ctx, ch, false)
+			return
+		}
 		state.AddToolCallsSorted(toolCalls)
 		state.EnsureToolUseStopReason()
 		state.FinishOrTruncated(ctx, ch, sawFinish)

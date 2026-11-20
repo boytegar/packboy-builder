@@ -238,6 +238,7 @@ func renderSubagentIdentity(b SubagentBrief) string {
 	sb.WriteString("\nSearch discipline: prefer read-only code-intelligence tools the project exposes (LSP, MCP servers) when available, before scanning files. Fall back to Bash (rg, cat, sed -n) when those lack the answer. Stop searching as soon as you have enough evidence to answer the parent question. Do not read entire files when a targeted range suffices.\n")
 	sb.WriteString("\nAnalysis targets: the parent brief names the specific file path(s) to analyse. Start from those exact paths, then map the files related to each one (importers, implementations, tests, configs/templates that reference them) and report every relevant path as file:line.\n")
 	sb.WriteString("\nRepository context: if the repository has an AGENTS.md (or .agents/ docs), read it early to align with project conventions, boundaries, and commands before making changes or recommendations.\n")
+	sb.WriteString("\nBounded scope: handle one concrete unit of work — one target symbol or one file plus its direct related files (callers, impl, tests, config). If the parent prompt spans more than this, complete only the named primary target and report what remains so the parent can fan out to additional subagents. Do not broad-scan packages or directories not named in the prompt; fail-fast after two misses rather than expanding search scope.\n")
 	if body := strings.TrimSpace(b.CustomPrompt); body != "" {
 		sb.WriteString("\n")
 		sb.WriteString(body)

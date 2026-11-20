@@ -968,16 +968,6 @@ func formatAgentDefinition(agent agentInput, width int) string {
 		sb.WriteString(toolResultStyle.Render(fmt.Sprintf("  ⎿  [%s]", strings.Join(meta, ", "))) + "\n")
 	}
 
-	if agent.Prompt != "" {
-		sb.WriteString(agentLabelStyle.Render("  ⎿  Prompt:") + "\n")
-		wrapWidth := width - lipgloss.Width(agentContentIndent)
-		for line := range strings.SplitSeq(agent.Prompt, "\n") {
-			for _, wrapped := range wrapLine(line, wrapWidth) {
-				sb.WriteString(toolResultExpandedStyle.Render(agentContentIndent+wrapped) + "\n")
-			}
-		}
-	}
-
 	return sb.String()
 }
 

@@ -302,6 +302,9 @@ func UpdateProvider(deps OverlayDeps, state *ProviderState, msg tea.Msg) (tea.Cm
 		handleSubagentModelSaved(deps, msg)
 		return tea.Batch(deps.CommitMessages()...), true
 	case visionModelSavedMsg:
+		if deps.ReloadSettings != nil {
+			_ = deps.ReloadSettings()
+		}
 		deps.Conv.Append(core.ChatMessage{Role: core.RoleNotice, Content: visionSavedNotice(msg)})
 		return tea.Batch(deps.CommitMessages()...), true
 	case providerModelsLoadedMsg:

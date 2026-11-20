@@ -193,6 +193,9 @@ func TestBuildSubagentIdentity_ReplacesDefault(t *testing.T) {
 	if !strings.Contains(prompt, "Use git diff to inspect changes.") {
 		t.Error("custom prompt body should appear inside identity")
 	}
+	if !strings.Contains(prompt, "Bounded scope: handle one concrete unit of work") {
+		t.Error("subagent identity should require bounded scope")
+	}
 	// Default identity should be replaced, not duplicated.
 	if strings.Contains(prompt, "You are a coding agent") {
 		t.Error("default identity should be replaced by subagent identity")

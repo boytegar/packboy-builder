@@ -58,6 +58,58 @@ func (t *cachedUsageTransport) RoundTrip(req *http.Request) (*http.Response, err
 	}, nil
 }
 
+type argumentStreamTransport struct{ body string }
+
+func (t argumentStreamTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(t.body)), Request: req}, nil
+}
+
+func TestStreamToolArgumentsRequireTerminalSignal(t *testing.T) {
+	for _, tail := range []string{"", "data: {broken\n\n"} {
+		t.Run(tail, func(t *testing.T) {
+			body := "data: " + `{"choices":[{"index":0,"delta":{"content":"checking","tool_calls":[{"index":0,"id":"tc1","type":"function","function":{"name":"Read","arguments":""}}]}}]}` + "\n\n" + tail
+			client := openai.NewClient(option.WithAPIKey("test"), option.WithHTTPClient(&http.Client{Transport: argumentStreamTransport{body}}))
+			var gotErr error
+			for chunk := range StreamChatCompletions(context.Background(), ChatStreamConfig{Client: client, ProviderName: "test", ConvertAssistant: DefaultAssistantMessage, Options: llm.CompletionOptions{Model: "test"}}) {
+				if chunk.Type == llm.ChunkTypeError {
+					gotErr = chunk.Error
+				}
+				if chunk.Type == llm.ChunkTypeDone {
+					t.Fatal("truncated tool stream reported success")
+				}
+			}
+			if gotErr == nil {
+				t.Fatal("missing truncated stream error")
+			}
+		})
+	}
+}
+
+func TestStreamToolMetadataArrivesAfterArgumentsStart(t *testing.T) {
+	body := strings.Join([]string{
+		`data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{"}}]}}]}`,
+		`data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"tc1","function":{"name":"Read","arguments":"\"file_path\":\"main.go\"}"}}]},"finish_reason":"tool_calls"}]}`,
+		`data: [DONE]`, "",
+	}, "\n\n")
+	client := openai.NewClient(option.WithAPIKey("test"), option.WithHTTPClient(&http.Client{Transport: argumentStreamTransport{body}}))
+	var done *llm.CompletionResponse
+	for chunk := range StreamChatCompletions(context.Background(), ChatStreamConfig{Client: client, ProviderName: "test", ConvertAssistant: DefaultAssistantMessage, Options: llm.CompletionOptions{Model: "test"}}) {
+		if chunk.Type == llm.ChunkTypeError {
+			t.Fatal(chunk.Error)
+		}
+		if chunk.Type == llm.ChunkTypeDone {
+			done = chunk.Response
+		}
+	}
+	if done == nil || len(done.ToolCalls) != 1 {
+		t.Fatalf("missing tool call: %+v", done)
+	}
+	call := done.ToolCalls[0]
+	if call.ID != "tc1" || call.Name != "Read" || call.Input != `{"file_path":"main.go"}` {
+		t.Fatalf("lost tool metadata or arguments: %+v", call)
+	}
+}
+
 type authErrorTransport struct{}
 
 func (t *authErrorTransport) RoundTrip(req *http.Request) (*http.Response, error) {

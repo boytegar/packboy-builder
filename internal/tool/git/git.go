@@ -33,6 +33,7 @@ Mutating operations (commit, push, checkout, branch) are strictly disabled for s
 			"type": "object",
 			"properties": map[string]any{
 				"action": map[string]any{
+					"minLength":   1,
 					"type":        "string",
 					"enum":        []string{"status", "diff", "log", "show"},
 					"description": "The read-only git command to run.",

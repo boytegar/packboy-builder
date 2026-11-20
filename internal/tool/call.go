@@ -3,6 +3,7 @@ package tool
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/boytegar/packboy-builder/internal/core"
 	"github.com/boytegar/packboy-builder/internal/tool/toolresult"
@@ -26,6 +27,9 @@ func PrepareToolCall(tc core.ToolCall, mcpExec MCPExecutor) (*PreparedToolCall, 
 	}
 
 	if resolved, ok := Get(tc.Name); ok {
+		if err := validateRequiredArguments(resolved.Schema(), params); err != nil {
+			return nil, err
+		}
 		return &PreparedToolCall{
 			Call:   tc,
 			Params: params,
@@ -42,6 +46,44 @@ func PrepareToolCall(tc core.ToolCall, mcpExec MCPExecutor) (*PreparedToolCall, 
 	}
 
 	return nil, fmt.Errorf("unknown tool: %s", tc.Name)
+}
+
+// validateRequiredArguments is a preflight check, not a full JSON Schema engine.
+// Keep empty strings valid unless the schema forbids them (e.g. empty file content).
+// Error messages contain field names only, never potentially sensitive values.
+func validateRequiredArguments(schema core.ToolSchema, params map[string]any) error {
+	parameters, _ := schema.Parameters.(map[string]any)
+	var required []string
+	switch v := parameters["required"].(type) {
+	case []string:
+		required = v
+	case []any:
+		for _, item := range v {
+			if name, ok := item.(string); ok {
+				required = append(required, name)
+			}
+		}
+	}
+	properties, _ := parameters["properties"].(map[string]any)
+	for _, name := range required {
+		value, present := params[name]
+		property, _ := properties[name].(map[string]any)
+		reason := ""
+		if !present || value == nil {
+			reason = "is required"
+		} else if property["type"] == "string" {
+			text, ok := value.(string)
+			if !ok {
+				reason = "must be a string"
+			} else if min := GetInt(property, "minLength", 0); min > 0 && len([]rune(strings.TrimSpace(text))) < min {
+				reason = "must not be empty or whitespace"
+			}
+		}
+		if reason != "" {
+			return fmt.Errorf("invalid arguments for %s: %s %s. Reissue %s with complete arguments; do not repeat the unchanged call", schema.Name, name, reason, schema.Name)
+		}
+	}
+	return nil
 }
 
 // Execute runs a prepared tool call against its resolved implementation.

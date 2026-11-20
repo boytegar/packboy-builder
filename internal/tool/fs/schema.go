@@ -24,6 +24,7 @@ func (t *ReadTool) Schema() core.ToolSchema {
 			"type": "object",
 			"properties": map[string]any{
 				"file_path": map[string]any{
+					"minLength":   1,
 					"type":        "string",
 					"description": "Path to the file to read. Relative paths are resolved from the current session working directory.",
 				},
@@ -55,6 +56,7 @@ func (t *EditTool) Schema() core.ToolSchema {
 			"type": "object",
 			"properties": map[string]any{
 				"file_path": map[string]any{
+					"minLength":   1,
 					"type":        "string",
 					"description": "Path to the file to modify. Relative paths are resolved from the current session working directory.",
 				},
@@ -89,6 +91,7 @@ func (t *WriteTool) Schema() core.ToolSchema {
 			"type": "object",
 			"properties": map[string]any{
 				"file_path": map[string]any{
+					"minLength":   1,
 					"type":        "string",
 					"description": "Path to the file to write. Relative paths are resolved from the current session working directory.",
 				},
@@ -117,6 +120,7 @@ func (t *BashTool) Schema() core.ToolSchema {
 			"type": "object",
 			"properties": map[string]any{
 				"command": map[string]any{
+					"minLength":   1,
 					"type":        "string",
 					"description": "The command to execute",
 				},

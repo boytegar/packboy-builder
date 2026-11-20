@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	xansi "github.com/charmbracelet/x/ansi"
 
+	"github.com/boytegar/packboy-builder/internal/app/conv"
 	"github.com/boytegar/packboy-builder/internal/app/kit"
 	"github.com/boytegar/packboy-builder/internal/llm"
 )
@@ -120,6 +121,25 @@ func TestUpdateProviderReloadsSharedModelStoreAfterCatalogRefresh(t *testing.T) 
 	}
 	if reloads != 1 {
 		t.Fatalf("shared model store reloads = %d, want 1", reloads)
+	}
+}
+
+func TestUpdateProviderReloadsSettingsAfterVisionModelSave(t *testing.T) {
+	reloads := 0
+	deps := OverlayDeps{
+		Conv: &conv.ConversationModel{},
+		ReloadSettings: func() error {
+			reloads++
+			return nil
+		},
+		CommitMessages: func() []tea.Cmd { return nil },
+	}
+
+	if _, handled := UpdateProvider(deps, &ProviderState{}, visionModelSavedMsg{Model: "openai/gpt-4.1-mini"}); !handled {
+		t.Fatal("visionModelSavedMsg was not handled")
+	}
+	if reloads != 1 {
+		t.Fatalf("settings reloads = %d, want 1", reloads)
 	}
 }
 

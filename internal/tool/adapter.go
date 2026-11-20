@@ -138,6 +138,9 @@ func (a *toolAdapter) Description() string     { return a.inner.Description() }
 func (a *toolAdapter) Schema() core.ToolSchema { return a.schema }
 
 func (a *toolAdapter) Execute(ctx context.Context, input map[string]any) (string, error) {
+	if err := validateRequiredArguments(a.schema, input); err != nil {
+		return "", err
+	}
 	cwd := ""
 	if a.cwd != nil {
 		cwd = a.cwd()
