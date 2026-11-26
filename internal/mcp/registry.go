@@ -51,6 +51,10 @@ type Registry struct {
 	connectionStates      map[string]*serverConnectionState
 	loader                *ConfigLoader
 	cwd                   string
+	// root is the workspace the app was launched in. Project-scope config
+	// writes (AddServer, SetMode) stay anchored here even after the agent's
+	// cwd drifts, so a stray `cd` cannot create a second .pcb/mcp.json.
+	root string
 
 	// newClientForConfig overrides Client creation for tests.
 	newClientForConfig func(cfg ServerConfig) *Client
@@ -221,12 +225,14 @@ func NewRegistryForTest(configs map[string]ServerConfig) *Registry {
 	}
 }
 
-// NewRegistry creates a new MCP registry
+// NewRegistry creates a new MCP registry.
+//
+// Loading is read-only: it never creates <cwd>/.pcb/mcp.json. Auto-init runs
+// once from the app startup path (see EnsureProjectMCP / initExtensions), so a
+// workspace switch or a Bash `cd` cannot stamp a stray config into every
+// directory the agent visits.
 func NewRegistry(cwd string) (*Registry, error) {
 	loader := NewConfigLoader(cwd)
-	if err := loader.EnsureProjectMCP(); err != nil {
-		log.Logger().Warn("failed to ensure project MCP config", zap.Error(err))
-	}
 	configs, err := loader.LoadAll()
 	if err != nil {
 		return nil, fmt.Errorf("failed to load MCP configs: %w", err)
@@ -241,6 +247,7 @@ func NewRegistry(cwd string) (*Registry, error) {
 		connectionStates: make(map[string]*serverConnectionState),
 		loader:           loader,
 		cwd:              cwd,
+		root:             cwd,
 	}
 	reg.configs = reg.mergePluginMCPConfigs(configs)
 	reg.loadState()
@@ -283,11 +290,12 @@ func (r *Registry) GetMode() Mode {
 }
 
 // SetMode sets the MCP mode (local or global) and reloads configurations.
+// The mode always lands in the rooted project config, even if cwd drifted.
 func (r *Registry) SetMode(mode Mode) error {
 	if r.loader == nil {
 		return fmt.Errorf("no loader configured")
 	}
-	if err := r.loader.SetMode(mode); err != nil {
+	if err := r.RootedLoader().SetMode(mode); err != nil {
 		return err
 	}
 	return r.Reload()
@@ -316,7 +324,7 @@ func (r *Registry) mergePluginMCPConfigs(configs map[string]ServerConfig) map[st
 
 // AddServer adds a new server configuration
 func (r *Registry) AddServer(name string, config ServerConfig, scope Scope) error {
-	if err := r.loader.SaveServer(name, config, scope); err != nil {
+	if err := r.RootedLoader().SaveServer(name, config, scope); err != nil {
 		return err
 	}
 
@@ -649,6 +657,26 @@ func (r *Registry) GetClient(name string) (*Client, bool) {
 // GetLoader returns the config loader used by this registry.
 func (r *Registry) GetLoader() *ConfigLoader {
 	return r.loader
+}
+
+// RootedLoader returns a loader whose project scope is anchored at the
+// workspace root rather than the current cwd. Config writes go through this.
+func (r *Registry) RootedLoader() *ConfigLoader {
+	if r.loader == nil {
+		return NewConfigLoader(r.cwd)
+	}
+	if r.root == "" || r.root == r.cwd {
+		return r.loader
+	}
+	return NewConfigLoaderWithRoot(r.cwd, r.root)
+}
+
+// Root returns the workspace root the registry's project config is anchored to.
+func (r *Registry) Root() string {
+	if r.root != "" {
+		return r.root
+	}
+	return r.cwd
 }
 
 // GetConfig returns a server config by name

@@ -152,11 +152,13 @@ func loadAgentFromFileWithNamespace(filePath string, namespace string) {
 // spellings docs/guides/writing-a-subagent.md documents. Canonical keys on
 // AgentConfig win when both are present.
 type frontmatterAliases struct {
-	Tools          ToolList       `yaml:"tools"`
-	AllowedTools   ToolList       `yaml:"allowed-tools"`
-	PermissionMode PermissionMode `yaml:"permission-mode"`
-	MaxSteps       int            `yaml:"max_steps"`
-	AllowWrite     bool           `yaml:"allow-write"`
+	Tools            ToolList       `yaml:"tools"`
+	AllowedTools     ToolList       `yaml:"allowed-tools"`
+	PermissionMode   PermissionMode `yaml:"permission-mode"`
+	MaxSteps         int            `yaml:"max_steps"`
+	MaxToolUses      int            `yaml:"max-tool-uses"`
+	MaxRepeatedCalls int            `yaml:"max-repeated-calls"`
+	AllowWrite       bool           `yaml:"allow-write"`
 }
 
 func (a frontmatterAliases) applyTo(config *AgentConfig) {
@@ -172,6 +174,12 @@ func (a frontmatterAliases) applyTo(config *AgentConfig) {
 	}
 	if config.MaxSteps <= 0 && a.MaxSteps > 0 {
 		config.MaxSteps = a.MaxSteps
+	}
+	if config.MaxToolUses <= 0 && a.MaxToolUses > 0 {
+		config.MaxToolUses = a.MaxToolUses
+	}
+	if config.MaxRepeatedCalls <= 0 && a.MaxRepeatedCalls > 0 {
+		config.MaxRepeatedCalls = a.MaxRepeatedCalls
 	}
 	if !config.AllowWrite && a.AllowWrite {
 		config.AllowWrite = a.AllowWrite

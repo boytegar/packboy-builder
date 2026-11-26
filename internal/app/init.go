@@ -37,6 +37,10 @@ var appCwd string
 
 func initInfrastructure() error {
 	appCwd, _ = os.Getwd()
+	// Project-scoped config is anchored here for the rest of the session. The
+	// effective cwd drifts (a Bash `cd` counts as a workspace switch), and
+	// without an anchor every drifted directory gets its own .pcb/.
+	confdir.SetAnchor(appCwd)
 
 	// Phase 1: foundation — no cross-service deps
 	setting.Initialize(setting.Options{CWD: appCwd})
@@ -90,6 +94,7 @@ func initInfrastructure() error {
 }
 
 func initExtensions(cwd string) {
+	ensureProjectMCP(cwd)
 	if err := plugin.Initialize(context.Background(), plugin.Options{CWD: cwd}); err != nil {
 		log.Logger().Warn("Failed to initialize plugin", zap.Error(err))
 	}
@@ -107,6 +112,18 @@ func initExtensions(cwd string) {
 		log.Logger().Warn("Failed to initialize mcp", zap.Error(err))
 	}
 	lsp.Initialize(lsp.ServiceOptions{CWD: cwd, Servers: allLSPServers(cwd)})
+}
+
+// ensureProjectMCP seeds <cwd>/.pcb/mcp.json once, at startup. Loading config
+// used to do this, which meant the file appeared in whatever directory the
+// session happened to be in — including every directory an agent `cd`-ed into.
+func ensureProjectMCP(cwd string) {
+	if cwd == "" {
+		return
+	}
+	if err := mcp.EnsureProjectMCP(cwd); err != nil {
+		log.Logger().Warn("Failed to initialize project MCP config", zap.Error(err))
+	}
 }
 
 // discoverPlugins scans the working directory for plugins. Run on a cwd change
@@ -146,7 +163,15 @@ func (m *model) reloadProjectServices(cwd string) {
 	}
 	m.services.Subagent = subagent.Default()
 
-	if err := mcp.Initialize(mcp.Options{CWD: cwd, PluginServers: pluginMCPServers}); err != nil {
+	// MCP is anchored at the launch workspace, so a Bash `cd` into another
+	// directory is not a workspace change for it. When the root is unchanged
+	// only reload configs: a full re-Initialize would drop and re-adopt live
+	// server connections for nothing. Reload still re-merges plugin servers.
+	if reg := mcp.DefaultRegistry(); reg != nil && reg.Root() == confdir.Resolve(cwd) {
+		if err := reg.Reload(); err != nil {
+			log.Logger().Warn("Failed to reload mcp", zap.Error(err))
+		}
+	} else if err := mcp.Initialize(mcp.Options{CWD: cwd, PluginServers: pluginMCPServers}); err != nil {
 		log.Logger().Warn("Failed to initialize mcp", zap.Error(err))
 	}
 	m.services.MCP = mcp.DefaultRegistry()

@@ -3,6 +3,38 @@
 All notable changes to Packboy Builder are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+## [v1.23.24] - 2026-11-26
+
+### Added
+- Subagent breadth guards:
+  - `MaxToolUses` / `MaxRepeatedCalls` on `core.Config`, enforced in `ThinkAct`/`execTools`. Hitting either stops the turn as `StopToolBudget` / `StopNoProgress` and returns the model's partial output instead of nothing (`internal/core/agent.go`, `internal/core/agent_impl.go`, `internal/core/llm.go`).
+  - No-progress detection aborts a run that re-issues the same side-effecting call consecutively; read-only tools are exempt so legitimate re-reads after an edit still work. The counter resets per turn.
+  - `AgentConfig.MaxToolUses` / `MaxRepeatedCalls` with aliases `max-tool-uses` / `max-repeated-calls`; defaults 40 / 3. Builtins ship per-role budgets: `explorer` 15, `planner` 30, `researcher`/`tester` 40, `implementer`/`worker` 60 (`internal/subagent/types.go`, `loader.go`, `builtin.go`, `executor.go`).
+  - `interpretStopReason` explains both new stops; the tool-budget message carries the budget that fired and notes the report is partial.
+  - Swarm persona now states that many bounded subagents beat one broad one (four to six parallel units is the normal shape) and that an over-broad brief returns an incomplete report rather than depth (`internal/app/agent.go`).
+- Background tasks disabled: the `run_in_background` parameter on the Agent and Bash tools is now documented as unsupported and the system prompt carries a `## Task execution` rule requiring foreground execution, so parallel work is expressed as foreground subagents instead of detached jobs (`internal/core/system/prompts/rules.txt`, `internal/tool/agent/schema.go`, `internal/tool/fs/schema.go`).
+- Test Coverage:
+  - Budget/no-progress behaviour pinned in `internal/core/agent_budget_test.go`; breadth-budget resolution in `internal/subagent/executor_test.go`; frontmatter aliases in `internal/subagent/loader_priority_test.go`; builtin budgets in `internal/subagent/builtin_test.go`; swarm prompt in `internal/app/agent_swarm_test.go`; background-task guidance in `internal/tool/agent/schema_test.go`.
+
+### Fixed
+- Breadth guards no longer bypassed by failing tools: `execTools` counted and de-duplicated only *successful* calls, so a tool that always errored was retried until `MaxSteps` with neither `StopToolBudget` nor `StopNoProgress` firing — the most realistic no-progress loop was the one case the guards missed. Attempts now consume the budget and feed the repeat counter (`internal/core/agent_impl.go`).
+- `Grep`, `Glob`, `MultiRead`, `CodeGraph` are now exempt from no-progress detection alongside `Read`/`WebFetch`/`WebSearch`/`LSP`; re-running a search after an edit is legitimate, and a researcher that grepped-then-edited-then-grepped aborted prematurely (`internal/core/agent_impl.go`).
+- `confdir.anchorRoot` is guarded by a `sync.RWMutex` (was an unsynchronised package global read on every config write) and `SetAnchor("")` now clears the anchor — the empty value was silently ignored, so test cleanup could not reset it and a stale anchor leaked into later cases (`internal/confdir/confdir.go`).
+- Test Coverage:
+  - Failing-tool bypass, tool budget on attempts, and the read-only search exemption in `internal/core/agent_budget_test.go`; anchor race and clear semantics in `internal/confdir/confdir_test.go`.
+
+## [v1.23.23] - 2026-11-25
+
+### Fixed
+- MCP config placement:
+  - MCP loading is read-only: `NewRegistry` no longer auto-creates `<cwd>/.pcb/mcp.json`. Seeding happens once at startup from `initExtensions`, so a cwd/workspace switch can no longer stamp a config file into unrelated directories (`internal/mcp/registry.go`, `internal/app/init.go`).
+  - Project-scope MCP config is anchored at the launch workspace via `confdir.SetAnchor`; `NewConfigLoader`, `AddServer`, and `SetMode` write to that anchor instead of the drifted cwd (`internal/confdir/confdir.go`, `internal/mcp/config.go`, `internal/mcp/registry.go`).
+  - `reloadProjectServices` reloads MCP configs in place (keeping live server connections) when the anchored root is unchanged, and only re-`Initialize`s when the project root actually moves (`internal/app/init.go`).
+- Test Coverage:
+  - Added regression tests for read-only MCP load, absence of stray `.pcb` creation, and root-anchored `AddServer` (`internal/mcp/config_test.go`).
+
 ## [v1.23.22] - 2026-11-17
 
 ### Added

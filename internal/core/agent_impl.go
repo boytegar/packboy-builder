@@ -23,6 +23,8 @@ type agent struct {
 	llm               LLM
 	cwd               string
 	maxSteps          atomic.Int64
+	maxToolUses       atomic.Int64
+	maxRepeatedCalls  atomic.Int64
 	maxOutputRecovery int
 	maxTurnRetries    int
 	firstChunkTimeout time.Duration
@@ -44,6 +46,12 @@ type agent struct {
 	// mu block — written and read only on the agent's own goroutine (ThinkAct,
 	// ingest).
 	lastTotalInputTokens int
+
+	// lastCallSig / repeatCount feed no-progress detection inside a turn: the
+	// signature of the last side-effecting tool call and how many times in a row
+	// it has recurred. Owned by the agent goroutine only (ThinkAct/execTools).
+	lastCallSig string
+	repeatCount int
 
 	mu       sync.RWMutex
 	messages []Message // conversation history
@@ -101,6 +109,29 @@ func (a *agent) SetMaxSteps(maxSteps int) {
 // MaxSteps returns the current step cap, or 0 for unlimited.
 func (a *agent) MaxSteps() int {
 	return int(a.maxSteps.Load())
+}
+
+// SetMaxToolUses adjusts the per-turn successful-tool-call budget at runtime.
+// 0 = unlimited. Checked after each tool batch, so the turn stops at the next
+// batch boundary rather than mid-call.
+func (a *agent) SetMaxToolUses(n int) {
+	a.maxToolUses.Store(int64(n))
+}
+
+// MaxToolUses returns the current tool-use budget, or 0 for unlimited.
+func (a *agent) MaxToolUses() int {
+	return int(a.maxToolUses.Load())
+}
+
+// SetMaxRepeatedCalls adjusts how many consecutive identical tool calls are
+// tolerated before the turn aborts as no-progress. 0 = use default (3).
+func (a *agent) SetMaxRepeatedCalls(n int) {
+	a.maxRepeatedCalls.Store(int64(n))
+}
+
+// MaxRepeatedCalls returns the configured repeat tolerance, or 0 for default.
+func (a *agent) MaxRepeatedCalls() int {
+	return int(a.maxRepeatedCalls.Load())
 }
 
 func (a *agent) SetMessages(msgs []Message) {
@@ -348,6 +379,8 @@ func (a *agent) ThinkAct(ctx context.Context) (*Result, error) {
 	// including cancel and the step cap — reports what the model actually said
 	// rather than an empty string or a status placeholder.
 	var lastContent string
+	// No-progress tracking is per-turn: a fresh turn deserves a fresh tolerance.
+	a.lastCallSig, a.repeatCount = "", 0
 
 	makeResult := func(stop StopReason) *Result {
 		return &Result{
@@ -477,7 +510,20 @@ func (a *agent) ThinkAct(ctx context.Context) (*Result, error) {
 		}
 
 		// Execute tool calls
-		toolUses += a.execTools(ctx, resp.ToolCalls)
+		used, stop := a.execTools(ctx, resp.ToolCalls)
+		toolUses += used
+
+		// Tool-use budget: a breadth guard, not a step guard. The model can
+		// answer in few steps while fanning out endlessly; this caps the fan-out
+		// so a subagent hands back a partial report instead of running for hours.
+		if maxUses := a.maxToolUses.Load(); maxUses > 0 && int64(toolUses) >= maxUses {
+			return makeResult(StopToolBudget), nil
+		}
+		// No-progress: the model re-issued the same call until it hit the repeat
+		// tolerance. More steps would only repeat it again.
+		if stop == StopNoProgress {
+			return makeResult(StopNoProgress), nil
+		}
 
 		// After max_tokens + tool calls: if any tool input looks cut mid-JSON,
 		// nudge the model to reissue complete tool calls rather than silently
@@ -539,7 +585,7 @@ func (a *agent) conversationTextLen() int {
 //
 // Permission checking is handled by the tool decorator (tool.WithPermission),
 // not by the agent. See docs/concepts/permission-model.md.
-func (a *agent) execTools(ctx context.Context, calls []ToolCall) int {
+func (a *agent) execTools(ctx context.Context, calls []ToolCall) (int, StopReason) {
 	var tasks []agentToolTask
 	for _, tc := range calls {
 		if ctx.Err() != nil {
@@ -555,7 +601,7 @@ func (a *agent) execTools(ctx context.Context, calls []ToolCall) int {
 		tasks = append(tasks, agentToolTask{tc, t})
 	}
 	if len(tasks) == 0 {
-		return 0
+		return 0, ""
 	}
 
 	// Phase 2: partition + execute. Serial tasks re-check ctx between calls —
@@ -606,25 +652,59 @@ func (a *agent) execTools(ctx context.Context, calls []ToolCall) int {
 	// appending tool results into a.messages after the UI's cancel handler
 	// has already written its own cancelled-tool-result entries.
 	var toolUses int
+	var stop StopReason
 	for i, t := range tasks {
 		if ctx.Err() != nil {
 			break
 		}
+		// Every attempt consumes the budget and feeds no-progress detection,
+		// including a failing one. A tool that always errors is retried, never
+		// "used", so counting only successes let a broken tool loop until
+		// max_steps — the most realistic no-progress loop of all slipped both
+		// guards.
+		toolUses++
 		r := results[i]
 		if r.err != nil {
 			a.appendResult(t.call, r.err.Error(), true)
 			a.emit(ctx, PostToolEvent(ToolResult{
 				ToolCallID: t.call.ID, ToolName: t.call.Name, Content: r.err.Error(), IsError: true,
 			}))
-			continue
+		} else {
+			a.appendResult(t.call, r.content, false)
+			a.emit(ctx, PostToolEvent(ToolResult{
+				ToolCallID: t.call.ID, ToolName: t.call.Name, Content: r.content,
+			}))
 		}
-		toolUses++
-		a.appendResult(t.call, r.content, false)
-		a.emit(ctx, PostToolEvent(ToolResult{
-			ToolCallID: t.call.ID, ToolName: t.call.Name, Content: r.content,
-		}))
+		// No-progress detection: the same (name, args) pair re-issued until it
+		// crosses the tolerance. Read-only tools are excluded — re-reading or
+		// re-searching after edits is legitimate and the content, not the call,
+		// is what changed.
+		if a.trackRepeatedCall(t.call) {
+			stop = StopNoProgress
+			break
+		}
 	}
-	return toolUses
+	return toolUses, stop
+}
+
+// trackRepeatedCall counts consecutive identical tool calls and reports whether
+// the run has stopped making progress. Disabled when maxRepeatedCalls is 0.
+func (a *agent) trackRepeatedCall(tc ToolCall) bool {
+	limit := a.maxRepeatedCalls.Load()
+	if limit <= 0 {
+		return false
+	}
+	if isReadOnlyToolCall(tc.Name) {
+		a.lastCallSig, a.repeatCount = "", 0
+		return false
+	}
+	sig := tc.Name + "\x00" + tc.Input
+	if sig == a.lastCallSig {
+		a.repeatCount++
+	} else {
+		a.lastCallSig, a.repeatCount = sig, 1
+	}
+	return int64(a.repeatCount) >= limit
 }
 
 func (a *agent) executeToolTask(ctx context.Context, t agentToolTask) (result toolTaskOutput) {
@@ -668,9 +748,12 @@ func isParallelSafeToolCall(name string) bool {
 	return isReadOnlyToolCall(name) || isAgentSpawnToolCall(name)
 }
 
+// isReadOnlyToolCall reports whether a tool only reads. These are exempt from
+// no-progress detection: re-reading a file or re-running a search after an edit
+// is legitimate, and the tool's output — not the call — is what changed.
 func isReadOnlyToolCall(name string) bool {
 	switch name {
-	case "Read", "WebFetch", "WebSearch", "LSP":
+	case "Read", "MultiRead", "Grep", "Glob", "WebFetch", "WebSearch", "LSP", "CodeGraph":
 		return true
 	default:
 		return false

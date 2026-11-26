@@ -69,6 +69,40 @@ func TestParseAgentFileAcceptsClaudeCodeToolsKey(t *testing.T) {
 	}
 }
 
+func TestParseAgentFileAcceptsBreadthBudgetKeys(t *testing.T) {
+	dir := t.TempDir()
+	writeAgentFile(t, dir, "budgeted",
+		"name: budgeted\ndescription: breadth caps\nmax_tool_uses: 12\nmax_repeated_calls: 4")
+
+	config, err := parseAgentFile(filepath.Join(dir, "budgeted.md"))
+	if err != nil {
+		t.Fatalf("parseAgentFile: %v", err)
+	}
+	if config.MaxToolUses != 12 {
+		t.Errorf("MaxToolUses = %d, want 12", config.MaxToolUses)
+	}
+	if config.MaxRepeatedCalls != 4 {
+		t.Errorf("MaxRepeatedCalls = %d, want 4", config.MaxRepeatedCalls)
+	}
+}
+
+func TestParseAgentFileAcceptsHyphenatedBreadthBudgetKeys(t *testing.T) {
+	dir := t.TempDir()
+	writeAgentFile(t, dir, "hyphenated",
+		"name: hyphenated\ndescription: alias spellings\nmax-tool-uses: 9\nmax-repeated-calls: 2")
+
+	config, err := parseAgentFile(filepath.Join(dir, "hyphenated.md"))
+	if err != nil {
+		t.Fatalf("parseAgentFile: %v", err)
+	}
+	if config.MaxToolUses != 9 {
+		t.Errorf("MaxToolUses = %d, want 9 via hyphenated alias", config.MaxToolUses)
+	}
+	if config.MaxRepeatedCalls != 2 {
+		t.Errorf("MaxRepeatedCalls = %d, want 2 via hyphenated alias", config.MaxRepeatedCalls)
+	}
+}
+
 func TestParseAgentFileCanonicalKeysWinOverAliases(t *testing.T) {
 	dir := t.TempDir()
 	writeAgentFile(t, dir, "mixed",

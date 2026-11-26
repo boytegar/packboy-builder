@@ -51,7 +51,7 @@ func agentSchemaWithMode(agentDirectory string, canWrite bool) core.ToolSchema {
 	} else {
 		sb.WriteString("Brief the agent with focused context: state the objective/question, relevant paths or symbols, known context, constraints, stop condition, and concise output format (include file:line refs). Always name the exact target/fallback file path(s) the agent must analyse, plus the files related to each one (callers, implementations, tests, configs). Do not ask it to broadly search the codebase. Prefer omitting max_steps (0) to let subagents complete without step limits. In default mode, subagents are strictly explore-only (read-only) for research and exploration — never delegate implementation, writing, editing, or testing to subagents. Perform all code changes and test runs directly yourself.\n\n")
 	}
-	sb.WriteString("Launch independent agents concurrently. Use background mode only for work that does not block your next step. Verify the result before reporting it. Brief the agent with all context it needs to succeed.")
+	sb.WriteString("Launch independent agents concurrently. Never run agents in the background: leave run_in_background unset (false) and use foreground subagents only — their result returns in the same turn. Verify the result before reporting it. Brief the agent with all context it needs to succeed.")
 
 	params := agentToolParameters
 	if !canWrite {
@@ -82,7 +82,7 @@ var agentToolParameters = map[string]any{
 		},
 		"run_in_background": map[string]any{
 			"type":        "boolean",
-			"description": "Set to true to run this agent in the background. You will be notified when it completes.",
+			"description": "Do not use. Background tasks are disabled in this harness — leave unset; the subagent runs in the foreground and its result returns in the same turn.",
 		},
 		"max_steps": map[string]any{
 			"type":        "number",
@@ -119,7 +119,7 @@ var agentToolParametersDefaultMode = map[string]any{
 		},
 		"run_in_background": map[string]any{
 			"type":        "boolean",
-			"description": "Set to true to run this agent in the background. You will be notified when it completes.",
+			"description": "Do not use. Background tasks are disabled in this harness — leave unset; the subagent runs in the foreground and its result returns in the same turn.",
 		},
 		"max_steps": map[string]any{
 			"type":        "number",

@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/boytegar/packboy-builder/internal/confdir"
 )
 
 func TestConfigLoader_SaveAndLoad(t *testing.T) {
@@ -491,16 +493,68 @@ func TestRegistry_GetModeAndSetMode(t *testing.T) {
 		t.Fatalf("NewRegistry() error = %v", err)
 	}
 
-	// EnsureProjectMCP was called by NewRegistry, so mode is ModeLocal
-	if mode := reg.GetMode(); mode != ModeLocal {
-		t.Fatalf("expected ModeLocal from NewRegistry, got %s", mode)
+	// Loading is read-only: with no project config the mode falls back to
+	// global, and nothing is written to disk.
+	if mode := reg.GetMode(); mode != ModeGlobal {
+		t.Fatalf("expected ModeGlobal from read-only NewRegistry, got %s", mode)
+	}
+	if _, statErr := os.Stat(filepath.Join(tmpDir, confdir.Name, "mcp.json")); !os.IsNotExist(statErr) {
+		t.Fatalf("NewRegistry must not create mcp.json, stat err = %v", statErr)
 	}
 
-	// Switch to ModeGlobal
+	// Switching modes writes the project config.
 	if err := reg.SetMode(ModeGlobal); err != nil {
 		t.Fatalf("SetMode(ModeGlobal) error: %v", err)
 	}
 	if mode := reg.GetMode(); mode != ModeGlobal {
 		t.Fatalf("expected ModeGlobal, got %s", mode)
+	}
+
+	if err := reg.SetMode(ModeLocal); err != nil {
+		t.Fatalf("SetMode(ModeLocal) error: %v", err)
+	}
+	if mode := reg.GetMode(); mode != ModeLocal {
+		t.Fatalf("expected ModeLocal, got %s", mode)
+	}
+}
+
+func TestRegistry_NewRegistryDoesNotCreateProjectConfig(t *testing.T) {
+	tmpDir := t.TempDir()
+	t.Setenv("HOME", t.TempDir())
+
+	reg, err := NewRegistry(tmpDir)
+	if err != nil {
+		t.Fatalf("NewRegistry() error = %v", err)
+	}
+	if len(reg.List()) != 0 {
+		t.Fatalf("expected no servers without any config, got %d", len(reg.List()))
+	}
+
+	if _, statErr := os.Stat(filepath.Join(tmpDir, confdir.Name)); !os.IsNotExist(statErr) {
+		t.Fatalf("expected no .pcb directory, stat err = %v", statErr)
+	}
+}
+
+func TestRegistry_AddServerAnchorsAtRoot(t *testing.T) {
+	root := t.TempDir()
+	drifted := t.TempDir()
+
+	// Simulate the app: config is read from a drifted cwd but written at root.
+	t.Cleanup(func() { confdir.SetAnchor("") })
+	confdir.SetAnchor(root)
+
+	reg, err := NewRegistry(drifted)
+	if err != nil {
+		t.Fatalf("NewRegistry() error = %v", err)
+	}
+	if err := reg.AddServer("srv", ServerConfig{Command: "echo"}, ScopeProject); err != nil {
+		t.Fatalf("AddServer() error = %v", err)
+	}
+
+	if _, statErr := os.Stat(filepath.Join(root, confdir.Name, "mcp.json")); statErr != nil {
+		t.Fatalf("expected project config at root: %v", statErr)
+	}
+	if _, statErr := os.Stat(filepath.Join(drifted, confdir.Name, "mcp.json")); !os.IsNotExist(statErr) {
+		t.Fatalf("drifted cwd must not receive mcp.json, stat err = %v", statErr)
 	}
 }

@@ -17,12 +17,27 @@ type ConfigLoader struct {
 	projectDir string // ./.pcb or cwd
 }
 
-// NewConfigLoader creates a new configuration loader
+// NewConfigLoader creates a new configuration loader.
+//
+// The project directory is anchored at the launch workspace (confdir.Anchor)
+// rather than cwd, so a Bash tool that ends in another directory cannot move
+// project-scope MCP config with it.
 func NewConfigLoader(cwd string) *ConfigLoader {
+	return NewConfigLoaderWithRoot(cwd, confdir.Anchor())
+}
+
+// NewConfigLoaderWithRoot creates a configuration loader whose project config
+// directory is anchored at root instead of cwd. root is the workspace the app
+// was launched in; cwd may drift when the agent runs a command that ends
+// elsewhere. An empty root keeps the legacy cwd-relative behaviour.
+func NewConfigLoaderWithRoot(cwd, root string) *ConfigLoader {
 	homeDir, _ := os.UserHomeDir()
+	if root == "" {
+		root = cwd
+	}
 	return &ConfigLoader{
 		userDir:    confdir.Dir(homeDir),
-		projectDir: confdir.Dir(cwd),
+		projectDir: confdir.Dir(root),
 	}
 }
 
@@ -79,9 +94,10 @@ func (l *ConfigLoader) EnsureProjectMCP() error {
 	return nil
 }
 
-// EnsureProjectMCP initializes .pcb/mcp.json in cwd if it doesn't exist.
-func EnsureProjectMCP(cwd string) error {
-	loader := NewConfigLoader(cwd)
+// EnsureProjectMCP initializes <root>/.pcb/mcp.json if it doesn't exist.
+// Call this only from startup paths — loading config must not write it.
+func EnsureProjectMCP(root string) error {
+	loader := NewConfigLoader(root)
 	return loader.EnsureProjectMCP()
 }
 

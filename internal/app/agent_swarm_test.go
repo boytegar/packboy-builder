@@ -18,3 +18,25 @@ func TestSwarmPersonaOverlayBoundsSubagentScope(t *testing.T) {
 		}
 	}
 }
+
+func TestSwarmPersonaOverlayPrefersManyBoundedSubagents(t *testing.T) {
+	persona := swarmPersonaOverlay()
+	for _, want := range []string{
+		"Many bounded subagents beat one broad subagent",
+		"Four to six parallel bounded units",
+		"tool-use budget",
+		"no-progress guard",
+	} {
+		if !strings.Contains(persona.Behavior, want) {
+			t.Errorf("swarm behavior missing %q", want)
+		}
+	}
+	for _, want := range []string{
+		"Prefer more subagents over one large subagent",
+		"more than ~3 related files",
+	} {
+		if !strings.Contains(persona.Rules, want) {
+			t.Errorf("swarm rules missing %q", want)
+		}
+	}
+}

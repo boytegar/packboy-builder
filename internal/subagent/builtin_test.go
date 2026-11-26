@@ -189,6 +189,35 @@ func TestBuiltinAgentsCount(t *testing.T) {
 	}
 }
 
+func TestBuiltinAgentsDeclareBreadthBudgets(t *testing.T) {
+	// Every builtin must carry a positive tool-use budget: a subagent that can
+	// scan without a ceiling is the failure mode the budget exists to prevent,
+	// so the default in prepareRunConfig alone is not enough — the shipped
+	// definitions must say what they expect, and explorer must stay tight.
+	want := map[string]int{
+		"researcher":  40,
+		"planner":     30,
+		"implementer": 60,
+		"tester":      40,
+		"worker":      60,
+		"explorer":    15,
+	}
+	seen := 0
+	for _, cfg := range builtinAgentConfigs() {
+		budget, ok := want[cfg.Name]
+		if !ok {
+			continue
+		}
+		seen++
+		if cfg.MaxToolUses != budget {
+			t.Errorf("%s MaxToolUses = %d, want %d", cfg.Name, cfg.MaxToolUses, budget)
+		}
+	}
+	if seen != len(want) {
+		t.Errorf("checked %d builtins, want %d — a builtin was renamed", seen, len(want))
+	}
+}
+
 func TestBuiltinAgentsOverriddenByFile(t *testing.T) {
 	r := NewRegistry()
 	registerBuiltinAgents(r)

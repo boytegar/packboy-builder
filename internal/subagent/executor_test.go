@@ -138,6 +138,61 @@ func TestPrepareRunConfigDefaultsToUnlimited(t *testing.T) {
 	}
 }
 
+func TestPrepareRunConfigAppliesDefaultBreadthBudgets(t *testing.T) {
+	executor := &Executor{parentModelID: "parent-model"}
+
+	rc, err := executor.prepareRunConfig(context.Background(), tool.AgentExecRequest{})
+	if err != nil {
+		t.Fatalf("prepareRunConfig() error: %v", err)
+	}
+	if rc.maxToolUses != defaultMaxToolUses {
+		t.Fatalf("maxToolUses = %d, want default %d", rc.maxToolUses, defaultMaxToolUses)
+	}
+	if rc.maxRepeatedCalls != defaultMaxRepeatedCalls {
+		t.Fatalf("maxRepeatedCalls = %d, want default %d", rc.maxRepeatedCalls, defaultMaxRepeatedCalls)
+	}
+}
+
+func TestPrepareRunConfigHonorsAgentBreadthBudgets(t *testing.T) {
+	registry := NewRegistry()
+	registerBuiltinAgents(registry)
+	executor := &Executor{parentModelID: "parent-model", registry: registry}
+
+	// explorer declares a deliberately tight 15-call budget in builtin.go.
+	rc, err := executor.prepareRunConfig(context.Background(), tool.AgentExecRequest{Agent: "explorer"})
+	if err != nil {
+		t.Fatalf("prepareRunConfig() error: %v", err)
+	}
+	if rc.maxToolUses != 15 {
+		t.Fatalf("explorer maxToolUses = %d, want 15", rc.maxToolUses)
+	}
+	// An unbounded subagent is the failure being guarded, so 0 must never leak.
+	if rc.maxToolUses <= 0 || rc.maxRepeatedCalls <= 0 {
+		t.Fatalf("breadth budgets must be positive, got %d/%d", rc.maxToolUses, rc.maxRepeatedCalls)
+	}
+}
+
+func TestInterpretStopReasonExplainsBreadthStops(t *testing.T) {
+	success, msg := interpretStopReason(&core.Result{
+		StopReason: core.StopToolBudget,
+		ToolUses:   15,
+	}, 0)
+	if success {
+		t.Error("tool budget stop must not report success")
+	}
+	if !strings.Contains(msg, "tool-use budget") || !strings.Contains(msg, "15") {
+		t.Errorf("tool budget message = %q, want the budget and a partial-report note", msg)
+	}
+
+	success, msg = interpretStopReason(&core.Result{StopReason: core.StopNoProgress}, 0)
+	if success {
+		t.Error("no-progress stop must not report success")
+	}
+	if !strings.Contains(msg, "no progress") {
+		t.Errorf("no-progress message = %q", msg)
+	}
+}
+
 func TestPrepareRunConfigClampsExplicitFloor(t *testing.T) {
 	executor := &Executor{parentModelID: "parent-model"}
 

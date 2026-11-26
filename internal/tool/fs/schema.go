@@ -115,7 +115,7 @@ func (t *BashTool) Schema() core.ToolSchema {
 - Search and discovery run through this tool (rg, find/fd, ls); pipe large output through head/wc. Provably read-only commands run without approval prompts.
 - For file contents use the dedicated tools: Read (not cat), Edit (not sed), Write (not echo/redirection).
 - No TTY and no stdin — anything awaiting interactive input hangs until timeout. Use non-interactive flags ("git commit -m", "npm init -y", "apt-get -y") or feed input via heredoc.
-- Optional timeout in ms (default 120000, max 600000). On Unix, run_in_background detaches the command and its result includes the process-group ID plus exact Bash commands for graceful or forced termination.`,
+- Optional timeout in ms (default 120000, max 600000). Never set run_in_background — background tasks are disabled; long commands run in the foreground under the timeout.`,
 		Parameters: map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -134,7 +134,7 @@ func (t *BashTool) Schema() core.ToolSchema {
 				},
 				"run_in_background": map[string]any{
 					"type":        "boolean",
-					"description": "Set to true to run this command in the background. You will be notified when it completes.",
+					"description": "Do not use. Background tasks are disabled in this harness — leave unset so the command runs in the foreground.",
 				},
 			},
 			"required": []string{"command"},

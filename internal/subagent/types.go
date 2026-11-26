@@ -333,6 +333,15 @@ type AgentConfig struct {
 	SystemPrompt string   `yaml:"system-prompt,omitempty" json:"system_prompt,omitempty"`
 	MaxSteps     int      `yaml:"max-steps" json:"max_steps"`
 
+	// MaxToolUses caps successful tool calls for one run. This is a breadth
+	// guard, not a step guard: a run can stay inside few steps while scanning
+	// endlessly. 0 = use the built-in default.
+	MaxToolUses int `yaml:"max_tool_uses,omitempty" json:"max_tool_uses,omitempty"`
+
+	// MaxRepeatedCalls aborts a run that re-issues the same tool call in a row
+	// this many times. 0 = use the built-in default.
+	MaxRepeatedCalls int `yaml:"max_repeated_calls,omitempty" json:"max_repeated_calls,omitempty"`
+
 	// Complexity controls how hard the agent is allowed to reason.
 	// "light" = minimal reasoning, "medium" = balanced (default), "heavy" = deep reasoning.
 	// When empty, the agent inherits the parent's complexity or defaults to "medium".
@@ -390,6 +399,14 @@ const (
 	// minMaxSteps prevents unusably short subagent runs when an explicit
 	// step cap is requested via max_steps. 0 (unset) means unlimited.
 	minMaxSteps = 10
+
+	// defaultMaxToolUses is the fallback breadth budget for a run that does not
+	// declare max_tool_uses. Generous enough for real work, small enough that a
+	// runaway scan returns a partial report instead of running for hours.
+	defaultMaxToolUses = 40
+
+	// defaultMaxRepeatedCalls is the fallback no-progress tolerance.
+	defaultMaxRepeatedCalls = 3
 )
 
 // modelAliases maps short model aliases to current-generation model ids.

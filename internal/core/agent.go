@@ -121,6 +121,8 @@ type Config struct {
 	CompactFunc             func(ctx context.Context, msgs []Message) (string, error) // optional: summarize messages for compaction
 	CWD                     string
 	MaxSteps                int           // max LLM inference steps per turn, 0 = unlimited
+	MaxToolUses             int           // max successful tool calls per turn, 0 = unlimited
+	MaxRepeatedCalls        int           // max consecutive identical tool calls before abort, 0 = use default (3)
 	MaxOutputRecovery       int           // max retries on truncated output, 0 = use default (3)
 	MaxTurnRetries          int           // max retries per inference step on transient stream errors, 0 = use default (2)
 	StreamFirstChunkTimeout time.Duration // abort if no first chunk arrives within this long, 0 = use default (5m)
@@ -183,6 +185,8 @@ func NewAgent(cfg Config) Agent {
 		onEvent:           cfg.OnEvent,
 	}
 	a.maxSteps.Store(int64(cfg.MaxSteps))
+	a.maxToolUses.Store(int64(cfg.MaxToolUses))
+	a.maxRepeatedCalls.Store(int64(cfg.MaxRepeatedCalls))
 	// Mirror system + tools mutations onto the event bus. Attach after
 	// construction so each registry replays its initial members back to the
 	// observer — the recorder sees a complete event chain from t0.

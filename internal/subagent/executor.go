@@ -77,14 +77,18 @@ type SubagentSessionStore interface {
 }
 
 type runConfig struct {
-	config      *AgentConfig
-	provider    llm.Provider // provider this run talks to (parent's, or a routed vendor)
-	modelID     string
-	maxSteps    int
-	displayName string
-	brief       system.SubagentBrief // identity/charter for this run; immutable
-	permMode    PermissionMode
-	complexity  string // light / medium / heavy; resolved from req → config → "medium"
+	config   *AgentConfig
+	provider llm.Provider // provider this run talks to (parent's, or a routed vendor)
+	modelID  string
+	maxSteps int
+	// maxToolUses / maxRepeatedCalls bound breadth, not depth: a run that never
+	// leaves few steps can still scan or retry forever.
+	maxToolUses      int
+	maxRepeatedCalls int
+	displayName      string
+	brief            system.SubagentBrief // identity/charter for this run; immutable
+	permMode         PermissionMode
+	complexity       string // light / medium / heavy; resolved from req → config → "medium"
 }
 
 // PermissionModeFromOperationMode preserves the parent session's effective
@@ -432,6 +436,18 @@ func (e *Executor) prepareRunConfig(ctx context.Context, req tool.AgentExecReque
 		maxSteps = minMaxSteps
 	}
 
+	// Breadth budgets: 0 means "use the default". Unlike maxSteps an explicit 0
+	// cannot mean unlimited — an unbounded subagent is exactly the failure this
+	// guards, so there is no opt-out short of a positive override.
+	maxToolUses := config.MaxToolUses
+	if maxToolUses <= 0 {
+		maxToolUses = defaultMaxToolUses
+	}
+	maxRepeatedCalls := config.MaxRepeatedCalls
+	if maxRepeatedCalls <= 0 {
+		maxRepeatedCalls = defaultMaxRepeatedCalls
+	}
+
 	provider, modelID, err := e.resolveModel(ctx, req.Model, config.Model, config.Name, config.AllowWrite || e.isWriteEnabled(config.Name))
 	if err != nil {
 		return nil, err
@@ -440,14 +456,16 @@ func (e *Executor) prepareRunConfig(ctx context.Context, req tool.AgentExecReque
 	complexity := normalizeComplexity(req.Complexity, config.Complexity)
 
 	return &runConfig{
-		config:      config,
-		provider:    provider,
-		modelID:     modelID,
-		maxSteps:    maxSteps,
-		displayName: displayName,
-		brief:       e.buildBriefWithComplexity(config, permMode, complexity),
-		permMode:    permMode,
-		complexity:  complexity,
+		config:           config,
+		provider:         provider,
+		modelID:          modelID,
+		maxSteps:         maxSteps,
+		maxToolUses:      maxToolUses,
+		maxRepeatedCalls: maxRepeatedCalls,
+		displayName:      displayName,
+		brief:            e.buildBriefWithComplexity(config, permMode, complexity),
+		permMode:         permMode,
+		complexity:       complexity,
 	}, nil
 }
 
@@ -534,14 +552,16 @@ func (e *Executor) buildAgent(ctx context.Context, run *preparedRun, onToolExec 
 
 	llmClient := llm.NewClientWithRole(rc.provider, rc.modelID, 0, llm.TokenRoleAgent)
 	ag = core.NewAgent(core.Config{
-		LLM:         llmClient,
-		System:      sys,
-		Tools:       coreTools,
-		CompactFunc: subagentCompactFunc(llmClient),
-		CWD:         agentCwd,
-		MaxSteps:    rc.maxSteps,
-		OutboxBuf:   -1,
-		OnEvent:     onEvent,
+		LLM:              llmClient,
+		System:           sys,
+		Tools:            coreTools,
+		CompactFunc:      subagentCompactFunc(llmClient),
+		CWD:              agentCwd,
+		MaxSteps:         rc.maxSteps,
+		MaxToolUses:      rc.maxToolUses,
+		MaxRepeatedCalls: rc.maxRepeatedCalls,
+		OutboxBuf:        -1,
+		OnEvent:          onEvent,
 	})
 
 	return ag, llmClient, cleanup, nil
@@ -636,6 +656,10 @@ func interpretStopReason(result *core.Result, maxSteps int) (success bool, errMs
 		} else {
 			errMsg = "reached maximum steps"
 		}
+	case core.StopToolBudget:
+		errMsg = fmt.Sprintf("reached tool-use budget (%d) before finishing; reported partial findings", result.ToolUses)
+	case core.StopNoProgress:
+		errMsg = "no progress: the same tool call was repeated without new information"
 	case core.StopMaxOutputRecoveryExhausted:
 		errMsg = "output was repeatedly truncated and recovery was exhausted"
 	case core.StopCancelled:

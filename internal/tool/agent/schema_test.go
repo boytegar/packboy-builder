@@ -62,7 +62,7 @@ func TestAgentSchemaRetainsDelegationGuidance(t *testing.T) {
 		"all context it needs",
 		"Use explore for read-only investigation and edit for file changes",
 		"Launch independent agents concurrently",
-		"Use background mode only for work that does not block your next step",
+		"Never run agents in the background",
 		"Verify the result before reporting it",
 	} {
 		if !strings.Contains(description, want) {

@@ -14,6 +14,8 @@ const (
 	StopMaxTokens                  StopReason = "max_tokens"
 	StopToolUse                    StopReason = "tool_use"
 	StopMaxSteps                   StopReason = "max_steps"
+	StopToolBudget                 StopReason = "tool_budget"
+	StopNoProgress                 StopReason = "no_progress"
 	StopCancelled                  StopReason = "cancelled"
 	StopHook                       StopReason = "stop_hook"
 	StopMaxOutputRecoveryExhausted StopReason = "max_output_recovery_exhausted"
