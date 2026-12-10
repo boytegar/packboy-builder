@@ -241,19 +241,30 @@ func (t *AgentTool) execute(ctx context.Context, params map[string]any, cwd stri
 
 	// Foreground execution
 	result, err := t.executor.Run(ctx, req)
-	if err != nil {
-		return toolresult.NewErrorResult(t.Name(), fmt.Sprintf("agent execution failed: %v", err))
+	if result == nil {
+		if err != nil {
+			return toolresult.NewErrorResult(t.Name(), fmt.Sprintf("agent execution failed: %v", err))
+		}
+		return toolresult.NewErrorResult(t.Name(), "agent execution returned no result")
 	}
 
 	duration := time.Since(start)
 
 	displayName := displayAgentLabel(agentName, mode)
-	if !result.Success {
+	if !result.Success || err != nil {
+		reason := result.Error
+		if reason == "" && err != nil {
+			reason = err.Error()
+		}
+		if reason == "" {
+			reason = "agent stopped before completing"
+		}
 		hookResponse := buildAgentHookResponse(result, agentName, prompt)
+		hookResponse["status"] = "error"
 		return toolresult.ToolResult{
 			Success:      false,
-			Output:       result.Content,
-			Error:        result.Error,
+			Output:       formatIncompleteAgentResult(result),
+			Error:        reason,
 			HookResponse: hookResponse,
 			Metadata: toolresult.ResultMetadata{
 				Title:    t.Name(),

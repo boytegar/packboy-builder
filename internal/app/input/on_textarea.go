@@ -395,6 +395,7 @@ func (m *Model) ClearPaste() {
 
 func (m *Model) Reset() {
 	m.Textarea.Reset() // shrinks back to MinHeight on its own
+	m.Suggestions.Reset()
 	m.ClearPaste()
 	m.ClearImages()
 	m.Queue.ResetSelection()

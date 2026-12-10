@@ -50,6 +50,7 @@ func GetMessagesGetter(ctx context.Context) MessagesGetter {
 // AgentExecutor is the interface for executing agents.
 // This allows the Agent tool to be decoupled from the agent package.
 type AgentExecutor interface {
+	// Run may return an incomplete result alongside an execution error.
 	Run(ctx context.Context, req AgentExecRequest) (*AgentExecResult, error)
 	RunBackground(req AgentExecRequest) (AgentTaskInfo, error)
 	GetAgentConfig(name string) (AgentConfigInfo, bool)
@@ -119,6 +120,7 @@ type AgentExecResult struct {
 	Model             string
 	Success           bool
 	Content           string
+	PartialEvidence   string // bounded excerpts, not a final report
 	StepCount         int
 	ToolUses          int
 	TotalInputTokens  int

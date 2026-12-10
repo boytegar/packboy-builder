@@ -378,19 +378,20 @@ func (c *AgentConfig) GetSystemPrompt() string {
 
 // AgentResult contains the result of an agent execution
 type AgentResult struct {
-	AgentID        string
-	AgentName      string
-	Model          string
-	Success        bool
-	Content        string
-	TranscriptPath string
-	Messages       []core.Message
-	StepCount      int
-	ToolUses       int
-	TokenUsage     llm.Usage
-	Duration       time.Duration
-	Activity       []string
-	Error          string
+	AgentID         string
+	AgentName       string
+	Model           string
+	Success         bool
+	Content         string
+	PartialEvidence string
+	TranscriptPath  string
+	Messages        []core.Message
+	StepCount       int
+	ToolUses        int
+	TokenUsage      llm.Usage
+	Duration        time.Duration
+	Activity        []string
+	Error           string
 }
 
 const (
@@ -400,9 +401,7 @@ const (
 	// step cap is requested via max_steps. 0 (unset) means unlimited.
 	minMaxSteps = 10
 
-	// defaultMaxToolUses is the fallback breadth budget for a run that does not
-	// declare max_tool_uses. Generous enough for real work, small enough that a
-	// runaway scan returns a partial report instead of running for hours.
+	// defaultMaxToolUses is the baseline breadth budget for medium complexity.
 	defaultMaxToolUses = 40
 
 	// defaultMaxRepeatedCalls is the fallback no-progress tolerance.

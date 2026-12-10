@@ -95,7 +95,7 @@ var agentToolParameters = map[string]any{
 		},
 		"complexity": map[string]any{
 			"type":        "string",
-			"description": "Reasoning depth: light = minimal exploration, direct execution (mechanical edits, simple lookups); medium = balanced (default, most tasks); heavy = deep investigation (architectural changes, security-sensitive code). Overrides the agent's default complexity.",
+			"description": "Choose complexity from the scope of the task brief, not its length. It controls reasoning depth and the default tool-use budget: light for simple lookups, medium for typical tasks, heavy for multi-file or architectural investigations. Explicit agent tool budgets still apply.",
 			"enum":        []string{"light", "medium", "heavy"},
 		},
 	},
@@ -132,7 +132,7 @@ var agentToolParametersDefaultMode = map[string]any{
 		},
 		"complexity": map[string]any{
 			"type":        "string",
-			"description": "Reasoning depth: light = minimal exploration, direct execution (mechanical edits, simple lookups); medium = balanced (default, most tasks); heavy = deep investigation (architectural changes, security-sensitive code). Overrides the agent's default complexity.",
+			"description": "Choose complexity from the scope of the task brief, not its length. It controls reasoning depth and the default tool-use budget: light for simple lookups, medium for typical tasks, heavy for multi-file or architectural investigations. Explicit agent tool budgets still apply.",
 			"enum":        []string{"light", "medium", "heavy"},
 		},
 	},

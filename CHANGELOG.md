@@ -5,6 +5,35 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [v1.23.25] - 2026-12-10
+
+### Added
+- Subagent tool-use budgets now scale with `complexity` instead of using a flat default of 40 (`internal/subagent/executor.go`):
+  - `light` halves the preset (20), `medium` keeps it (40), `heavy` doubles it (80); a request that omits `complexity` resolves to `medium` (`internal/subagent/executor_prompt.go`).
+  - Builtin per-role presets still seed the scale (`explorer` 15 → 80 on `heavy`, `worker` 60 → 120 on `heavy`), and a positive `max_tool_uses` in a user-defined agent still overrides at any complexity.
+  - `max_steps` and `max_repeated_calls` are unaffected by complexity.
+- Incomplete subagent runs now hand their evidence back to the parent instead of collapsing to an empty error (`internal/tool/agent/agent.go`, `internal/tool/agent/result.go`):
+  - A run that stops on a budget or fails after doing work reports `Status: incomplete`, step/tool-use counts, the transcript path, the partial report written before the stop, and up to three recent successful `Read`/`MultiRead`/`Grep`/`Glob`/`CodeGraph`/`LSP` excerpts (≤800 bytes each, rune-safe, labelled with the original tool call).
+  - Excerpts are explicitly labelled untrusted, non-final tool output, and error results, `Bash` output, and MCP/browser output are excluded so the parent retries with a narrower brief instead of trusting the excerpts verbatim.
+- New `AgentExecResult.PartialEvidence` field (`internal/tool/agent.go`, provenance `internal/subagent/executor_run.go`) so the tool layer can surface bounded evidence on failed runs.
+
+### Changed
+- The Agent tool `complexity` description now states that it selects the reasoning depth *and* the default tool-use budget and should be read from task scope rather than brief length (`internal/tool/agent/schema.go`).
+- The subagent adapter returns `(result, err)` instead of discarding the result on error, and a `nil` result without an error reports `agent execution returned no result` rather than panicking on `result.Success` (`internal/subagent/adapter.go`).
+- `/init` guidance now makes the generated `AGENTS.md` carry two mandatory tool-use rules — use `AskUserQuestion` for clarifications, choices, and confirmations; use `CodeGraph` first for symbol lookup, references, and callers with a plain-search fallback — and the skills-confirmation step asks through `AskUserQuestion` instead of a free-text yes/no (`internal/command/prompts/context-generate.md`).
+
+### Fixed
+- `@` file suggestions no longer freeze after the first mention (`internal/app/kit/suggest/suggest.go`):
+  - The directory snapshot is cached per mention token instead of per cwd, so a new `@`, reopening the list after `Hide()`, switching to `/` command mode, or resetting the input rescans the tree. Previously files deleted mid-session kept appearing and newly created files never showed up until the cwd changed or the app restarted.
+  - The stale snapshot could also leak from a mention into `/` command mode; the mention cache is now cleared on every context switch.
+- Submitting or clearing the prompt (`Reset()`) now closes the suggestion list, which previously stayed visible after a send (`internal/app/input/on_textarea.go`).
+- Parent-model fallback no longer restarts a subagent that already made progress: the retry is gated on `result == nil || result.Steps == 0`, so evidence from the first run is not discarded and mutations are not repeated (`internal/subagent/executor.go`).
+
+### Test Coverage
+- Complexity→budget scaling, user override precedence, and untouched `max_steps`/`max_repeated_calls` (`TestPrepareRunConfigScalesToolBudgetWithComplexity`); partial-evidence retention with error/`Bash`/overflow exclusion (`TestBuildAgentResultRetainsEvidenceAfterToolOnlyBudgetStop`) in `internal/subagent/executor_test.go`.
+- Incomplete-run reporting to the parent — provider failure after progress, tool-budget stop without a summary, and nil result — in `TestForegroundAgentExposesIncompleteResultsToParent` (`internal/tool/agent/agent_test.go`).
+- Per-mention rescan, mention-change invalidation, and hide-then-reopen freshness in `TestFileSuggestionsRefreshForNewMention` (`internal/app/kit/suggest/suggest_test.go`).
+
 ## [v1.23.24] - 2026-11-26
 
 ### Added

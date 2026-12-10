@@ -1,9 +1,56 @@
 package suggest
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestFileSuggestionsRefreshForNewMention(t *testing.T) {
+	cwd := t.TempDir()
+	oldPath := filepath.Join(cwd, "old.txt")
+	if err := os.WriteFile(oldPath, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	state := NewState(nil)
+	state.SetCwd(cwd)
+	state.UpdateSuggestions("@old")
+	if got := state.GetSelected(); got != "old.txt" {
+		t.Fatalf("initial suggestion = %q, want old.txt", got)
+	}
+
+	if err := os.Remove(oldPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(cwd, "new-folder"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	newPath := filepath.Join("new-folder", "new.txt")
+	if err := os.WriteFile(filepath.Join(cwd, newPath), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Typing within the same mention uses the existing scan.
+	state.UpdateSuggestions("@old.txt")
+	if got := state.GetSelected(); got != "old.txt" {
+		t.Fatalf("suggestion within the same mention = %q, want old.txt", got)
+	}
+
+	state.Hide()
+	state.UpdateSuggestions("@")
+	if got := state.fileSuggestions; len(got) != 2 || got[0].Path != "new-folder" || !got[0].IsDir || got[1].Path != newPath || got[1].IsDir {
+		t.Fatalf("suggestions after reopening = %+v, want new-folder and %s only", got, newPath)
+	}
+
+	if err := os.Remove(filepath.Join(cwd, newPath)); err != nil {
+		t.Fatal(err)
+	}
+	state.UpdateSuggestions("@new-folder and @new.txt")
+	if state.IsVisible() {
+		t.Fatalf("next mention still suggests removed path: %+v", state.fileSuggestions)
+	}
+}
 
 func TestSkillSuggestions(t *testing.T) {
 	matcher := func(query string) []Suggestion {

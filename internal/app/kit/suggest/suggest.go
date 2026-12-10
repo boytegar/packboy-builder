@@ -80,8 +80,9 @@ type State struct {
 	cmdMatcher      Matcher
 	skillProvider   SkillProvider
 
-	allFiles    []fileSuggestion
-	allFilesCwd string
+	mentionPrefix string
+	allFiles      []fileSuggestion
+	filesScanned  bool
 }
 
 func NewState(matcher Matcher) State {
@@ -98,6 +99,13 @@ func (s *State) Reset() {
 	s.selectedIdx = 0
 	s.viewStart = 0
 	s.atQuery = ""
+	s.clearMention()
+}
+
+func (s *State) clearMention() {
+	s.mentionPrefix = ""
+	s.allFiles = nil
+	s.filesScanned = false
 }
 
 func (s *State) UpdateSuggestions(input string) {
@@ -106,6 +114,11 @@ func (s *State) UpdateSuggestions(input string) {
 	if atIdx := strings.LastIndex(input, "@"); atIdx >= 0 {
 		query := input[atIdx+1:]
 		if atIdx == len(input)-1 || !strings.ContainsAny(query, " \t\n") {
+			// Reuse the filesystem snapshot only while editing this @ token.
+			if prefix := input[:atIdx+1]; s.mentionPrefix != prefix {
+				s.clearMention()
+				s.mentionPrefix = prefix
+			}
 			if s.atQuery != query {
 				s.selectedIdx = 0
 				s.viewStart = 0
@@ -117,6 +130,7 @@ func (s *State) UpdateSuggestions(input string) {
 	}
 
 	if strings.HasPrefix(input, "/") {
+		s.clearMention()
 		s.suggestionType = typeCommand
 		s.suggestions = s.cmdMatcher(input)
 		s.fileSuggestions = nil
@@ -129,11 +143,7 @@ func (s *State) UpdateSuggestions(input string) {
 		return
 	}
 
-	s.visible = false
-	s.suggestions = nil
-	s.fileSuggestions = nil
-	s.selectedIdx = 0
-	s.atQuery = ""
+	s.Reset()
 }
 
 func (s *State) SetSkillProvider(p SkillProvider) {
@@ -208,9 +218,9 @@ func (s *State) updatefileSuggestions(query string) {
 	queryLower := strings.ToLower(query)
 	// Don't scan files if query specifically targets skills
 	if s.cwd != "" && !strings.HasPrefix(queryLower, "skill:") {
-		if s.allFilesCwd != s.cwd {
+		if !s.filesScanned {
 			s.allFiles = s.scanAllFiles()
-			s.allFilesCwd = s.cwd
+			s.filesScanned = true
 		}
 		fileMatches = filterFiles(s.allFiles, query)
 		sortFiles(fileMatches)
@@ -493,8 +503,7 @@ func matchDoubleStar(relPath string, glob string) bool {
 func (s *State) SetCwd(cwd string) {
 	if s.cwd != cwd {
 		s.cwd = cwd
-		s.allFiles = nil
-		s.allFilesCwd = ""
+		s.clearMention()
 	}
 }
 
@@ -613,6 +622,7 @@ func (s *State) GetSuggestionType() Type {
 
 func (s *State) Hide() {
 	s.visible = false
+	s.clearMention()
 }
 
 func (s *State) IsVisible() bool {

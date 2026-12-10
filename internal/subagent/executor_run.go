@@ -3,7 +3,9 @@ package subagent
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/boytegar/packboy-builder/internal/broker"
 	"github.com/boytegar/packboy-builder/internal/core"
@@ -221,8 +223,7 @@ func (e *Executor) buildUnfinishedAgentResult(run *preparedRun, result *core.Res
 }
 
 // finalizeResult persists the session, fires the stop hook, and projects the
-// run into an AgentResult. Both the success and cancelled paths share it —
-// they differ only in Success/Error.
+// run into an AgentResult, with bounded evidence when the run stopped early.
 func (e *Executor) finalizeResult(run *preparedRun, result *core.Result, success bool, errMsg string) *AgentResult {
 	agentSessionID, agentTranscriptPath := e.persistSubagentSession(
 		run.cfg.displayName,
@@ -232,19 +233,80 @@ func (e *Executor) finalizeResult(run *preparedRun, result *core.Result, success
 	)
 	e.fireSubagentStop(run.req, run.hookID, agentTranscriptPath, result.Content)
 
-	return &AgentResult{
-		AgentID:        agentSessionID,
-		AgentName:      run.cfg.config.Name,
-		TranscriptPath: agentTranscriptPath,
-		Model:          run.cfg.modelID,
-		Success:        success,
-		Content:        result.Content,
-		Messages:       result.Messages,
-		StepCount:      result.Steps,
-		ToolUses:       result.ToolUses,
-		TokenUsage:     llm.Usage{InputTokens: result.InputTokens, OutputTokens: result.OutputTokens},
-		Duration:       time.Since(run.startedAt),
-		Activity:       append([]string(nil), run.activity...),
-		Error:          errMsg,
+	var partialEvidence string
+	if !success {
+		partialEvidence = collectPartialEvidence(result.Messages)
 	}
+	return &AgentResult{
+		AgentID:         agentSessionID,
+		AgentName:       run.cfg.config.Name,
+		TranscriptPath:  agentTranscriptPath,
+		Model:           run.cfg.modelID,
+		Success:         success,
+		Content:         result.Content,
+		PartialEvidence: partialEvidence,
+		Messages:        result.Messages,
+		StepCount:       result.Steps,
+		ToolUses:        result.ToolUses,
+		TokenUsage:      llm.Usage{InputTokens: result.InputTokens, OutputTokens: result.OutputTokens},
+		Duration:        time.Since(run.startedAt),
+		Activity:        append([]string(nil), run.activity...),
+		Error:           errMsg,
+	}
+}
+
+// collectPartialEvidence needs no inference call, so it works even when the
+// provider is unavailable or the tool budget was reached before synthesis.
+func collectPartialEvidence(messages []core.Message) string {
+	const maxResults, maxExcerptBytes = 3, 800
+	var recent []*core.ToolResult
+	for i := len(messages) - 1; i >= 0 && len(recent) < maxResults; i-- {
+		tr := messages[i].ToolResult
+		if tr == nil || tr.IsError || strings.TrimSpace(tr.Content) == "" {
+			continue
+		}
+		// Excerpt local discovery results, not arbitrary command, MCP, or
+		// browser outputs that may carry unrelated data.
+		switch tr.ToolName {
+		case "Read", "MultiRead", "Grep", "Glob", "CodeGraph", "LSP":
+			recent = append(recent, tr)
+		}
+	}
+	if len(recent) == 0 {
+		return ""
+	}
+
+	labels := make(map[string]string, len(recent))
+	for _, tr := range recent {
+		if tr.ToolCallID != "" {
+			labels[tr.ToolCallID] = tr.ToolName
+		}
+	}
+	for _, msg := range messages {
+		for _, call := range msg.ToolCalls {
+			if _, ok := labels[call.ID]; ok {
+				params, _ := core.ParseToolInput(call.Input)
+				labels[call.ID] = formatToolActivity(call.Name, params)
+			}
+		}
+	}
+
+	var evidence strings.Builder
+	for i := len(recent) - 1; i >= 0; i-- {
+		tr := recent[i]
+		label := labels[tr.ToolCallID]
+		if label == "" {
+			label = tr.ToolName
+		}
+		text := strings.TrimSpace(tr.Content)
+		if len(text) > maxExcerptBytes {
+			end := maxExcerptBytes
+			for end > 0 && !utf8.RuneStart(text[end]) {
+				end--
+			}
+			text = text[:end] + "\n[excerpt truncated]"
+		}
+		fmt.Fprintf(&evidence, "\n[%s]\n%s\n", label, text)
+	}
+	return evidence.String()
 }

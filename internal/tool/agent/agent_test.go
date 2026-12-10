@@ -2,6 +2,8 @@ package agent
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/boytegar/packboy-builder/internal/tool"
@@ -50,6 +52,59 @@ func (e *recordingExecutor) ResolveAgentSelection(name string) (tool.AgentConfig
 func (e *recordingExecutor) GetParentModelID() string                              { return "parent-model" }
 func (e *recordingExecutor) SwapRunModelByName(_ context.Context, _, _ string) int { return 0 }
 func (e *recordingExecutor) CanSpawnWriteSubagent() bool                           { return e.canSpawnWrite }
+
+type interruptedExecutor struct {
+	recordingExecutor
+	result *tool.AgentExecResult
+	err    error
+}
+
+func (e *interruptedExecutor) Run(context.Context, tool.AgentExecRequest) (*tool.AgentExecResult, error) {
+	return e.result, e.err
+}
+
+func TestForegroundAgentExposesIncompleteResultsToParent(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		result *tool.AgentExecResult
+		err    error
+		want   []string
+	}{
+		{
+			name: "provider fails after progress",
+			result: &tool.AgentExecResult{
+				Content: "verified behavior", OutputFile: "/tmp/agent.jsonl", PartialEvidence: "file.go:42",
+			},
+			err:  errors.New("provider rate limit"),
+			want: []string{"Status: incomplete", "verified behavior", "/tmp/agent.jsonl", "file.go:42", "Error: provider rate limit"},
+		},
+		{
+			name:   "tool budget without summary",
+			result: &tool.AgentExecResult{PartialEvidence: "file.go:27", Error: "reached tool-use budget"},
+			want:   []string{"Status: incomplete", "file.go:27", "Error: reached tool-use budget"},
+		},
+		{
+			name: "early failure without result",
+			err:  errors.New("setup failed"),
+			want: []string{"Error: agent execution failed: setup failed"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			agentTool := NewAgentTool()
+			agentTool.SetExecutor(&interruptedExecutor{recordingExecutor: recordingExecutor{configOK: true}, result: tc.result, err: tc.err})
+			result := agentTool.Execute(context.Background(), map[string]any{"prompt": "Inspect target.go"}, ".")
+			if result.Success {
+				t.Fatal("incomplete agent run reported success")
+			}
+			text := result.FormatForLLM()
+			for _, want := range tc.want {
+				if !strings.Contains(text, want) {
+					t.Errorf("parent output %q missing %q", text, want)
+				}
+			}
+		})
+	}
+}
 
 func TestAgentToolUsesOptionalName(t *testing.T) {
 	executor := &recordingExecutor{configOK: true}

@@ -53,7 +53,7 @@ Be terse. No code suggestions — that is the parent agent's job.
 | `mode` | no | `default`, `explore`, `edit` (`acceptEdits`), or `bypassPermissions`; alias: `permission-mode`. |
 | `model` | no | Defaults to the parent's model. Aliases/bare IDs use its provider; `vendor/model` uses a connected provider or falls back to the parent. |
 | `max-steps` | no | Maximum LLM steps; 0 or unset = unlimited. Alias: `max_steps`. |
-| `max_tool_uses` | no | Successful tool calls allowed in one run — a breadth guard, not a step guard. Defaults to 40; `explorer` ships 15. Alias: `max-tool-uses`. |
+| `max_tool_uses` | no | Successful tool calls allowed in one run — a breadth guard, not a step guard. For builtin agents this is a preset scaled by the request's `complexity` (light halves it, heavy doubles it, medium keeps it; default preset 40, `explorer` 15). A positive value on a user-defined agent overrides the scale. Alias: `max-tool-uses`. |
 | `max_repeated_calls` | no | Consecutive identical tool calls tolerated before the run aborts as no-progress. Defaults to 3. Read-only tools are exempt. Alias: `max-repeated-calls`. |
 | `skills` | no | Skills preloaded into the agent charter. |
 

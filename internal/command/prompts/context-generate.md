@@ -84,7 +84,7 @@ Base major claims on evidence citations:
 
 - Purely descriptive documentation; no consultation, unsolicited opinions, improvement ideas, or modernization proposals.
 - Never use `should`, `consider`, `you may`, `optionally`, `recommended`, or `best practice` unless quoting repository text.
-- Document detected facts or explicit uncertainties only. State evidence gaps and stop.
+- Document detected facts or explicit uncertainties only. State evidence gaps and stop. The required `AGENTS.md` tool-use rules below are operating instructions, not claims about which tools are installed or configured.
 - Skill format compatibility: must remain fully functional as plain Markdown without requiring YAML frontmatter or YAML metadata.
 
 ---
@@ -103,7 +103,9 @@ Concise, directive entry point for AI agents:
   - `routes.md`: routes, handlers, command flow, execution boundaries | `skills/`: only if confirmed and needed
   - `memory/<date-month-year-memory.md>`: daily continuity | Multi-concern tasks: combine relevant files.
 - Session-scope rule: read `.agents/` once per session; do not re-read unless files change or task scope shifts.
-- Operating & scaling rules:
+- Operating & scaling rules (include both tool-use rules in every generated `AGENTS.md`, even if the tools or index are unavailable during `/init`):
+  - User questions: whenever clarification, a choice, or confirmation is needed, call `AskUserQuestion` directly without waiting for the user to name it. Ask in chat only if the tool is unavailable or cannot be used, and say why.
+  - Code navigation: if `.pcb/code_index.db` exists under the project root and `CodeGraph` is available, use `CodeGraph` first for symbol lookup, references, callers/callees, and dependency queries. Verify relevant results against source files. If the index or tool is missing, or the results are insufficient, fall back to regular search and file reads. Do not create or rebuild the index merely to follow this rule.
   - Swarm scaling: for large or parallelizable scopes, use a swarm-agent approach with agent count optimized for task complexity and dependency graph.
   - Subagent exploration: delegate repository discovery, search, and non-trivial investigation to subagents/swarm before single-agent execution (except trivial, fully local tasks).
   - TDD rule: use test-driven development (failing test first, minimal change, test verification) whenever adding, editing, or deleting code to avoid regressions.
@@ -178,6 +180,7 @@ Verify prior to finalization:
 - Stack-appropriate language used throughout; design claims map to tokens/code; gaps labeled `Not detected in repository` or `Needs verification`.
 - Skills status correctly reflected: omitted if `No`; created, referenced, and populated via `npx autoskills` if `Yes`.
 - Ambiguous areas labeled honestly instead of guessed.
+- `AGENTS.md` contains both tool-use rules: `AskUserQuestion` for user clarification, choices, and confirmation, and `CodeGraph` first for code navigation when the project index exists and the tool is available.
 
 ---
 
@@ -185,9 +188,9 @@ Verify prior to finalization:
 
 Execute in sequence:
 1. Inspect repository (manifests, config, structure, code, workflows).
-2. Ask user skills confirmation before generating (`Yes` or `No`):
-   `Implement skills generation for this run? (Yes/No)`
-   (Require explicit `Yes` or `No`; request clarification if ambiguous).
+2. Call `AskUserQuestion` for skills confirmation before generating, with options `Yes` and `No`:
+   `Implement skills generation for this run?`
+   Require an explicit `Yes` or `No`; use the same tool to clarify an ambiguous answer. Ask in chat only if the tool is unavailable or cannot be used, and say why.
 3. If user answers `Yes`:
    - create `./.agents/skills/`
    - reference `./.agents/skills/` in `AGENTS.md`
@@ -209,9 +212,7 @@ Do not skip inspection, skills confirmation, or evidence extraction. Never produ
 
 Apply the `PROJECT_CONTEXT_ARCHITECT` skill to this repository.
 
-Before generation, ask user:
-`Implement skills generation for this run? (Yes/No)`
-Pause until an explicit `Yes` or `No` is received (request clarification if ambiguous).
+Before generation, call `AskUserQuestion` to ask `Implement skills generation for this run?` with options `Yes` and `No`. Pause until an explicit answer is received, following the confirmation and fallback rules above.
 
 Inspect project files, infer stack/conventions from evidence, and generate:
 - `AGENTS.md`, `.agents/overview.md`, `.agents/style.md`, `.agents/design.md`, `.agents/components.md`, `.agents/routes.md`, and `.agents/memory/date-month-year-memory.md`.

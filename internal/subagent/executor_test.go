@@ -172,6 +172,63 @@ func TestPrepareRunConfigHonorsAgentBreadthBudgets(t *testing.T) {
 	}
 }
 
+func TestPrepareRunConfigScalesToolBudgetWithComplexity(t *testing.T) {
+	registry := NewRegistry()
+	registerBuiltinAgents(registry)
+	registry.Register(&AgentConfig{Name: "custom-budget", Model: "inherit", MaxToolUses: 7, Source: "user"})
+	executor := &Executor{parentModelID: "parent-model", registry: registry}
+	for _, tc := range []struct {
+		agent, complexity string
+		want              int
+	}{
+		{"", "light", 20},
+		{"", "medium", 40},
+		{"", "heavy", 80},
+		{"explorer", "", 15},
+		{"explorer", "heavy", 80},
+		{"worker", "heavy", 120},
+		{"custom-budget", "heavy", 7},
+	} {
+		t.Run(tc.agent+"/"+tc.complexity, func(t *testing.T) {
+			rc, err := executor.prepareRunConfig(context.Background(), tool.AgentExecRequest{
+				Agent: tc.agent, Complexity: tc.complexity, MaxSteps: 20,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if rc.maxToolUses != tc.want || rc.maxSteps != 20 || rc.maxRepeatedCalls != defaultMaxRepeatedCalls {
+				t.Fatalf("got tool/step/repeat budget %d/%d/%d; want %d/20/%d", rc.maxToolUses, rc.maxSteps, rc.maxRepeatedCalls, tc.want, defaultMaxRepeatedCalls)
+			}
+		})
+	}
+}
+
+func TestBuildAgentResultRetainsEvidenceAfterToolOnlyBudgetStop(t *testing.T) {
+	store := &stubSubagentSessionStore{}
+	executor := &Executor{sessionStore: store, parentSessionID: "parent"}
+	run := &preparedRun{cfg: &runConfig{config: new(AgentConfig)}, startedAt: time.Now()}
+	result := executor.buildAgentResult(run, &core.Result{
+		StopReason: core.StopToolBudget,
+		ToolUses:   2,
+		Messages: []core.Message{
+			core.AssistantMessage("", "", []core.ToolCall{{ID: "r", Name: "Read", Input: `{"file_path":"target.go"}`}}),
+			core.ToolResultMessage(core.ToolResult{ToolCallID: "r", ToolName: "Read", Content: "12\tverified line\n" + strings.Repeat("é", 900) + " OMIT_ME"}),
+			core.ToolResultMessage(core.ToolResult{ToolName: "Read", Content: "failed lookup", IsError: true}),
+			core.ToolResultMessage(core.ToolResult{ToolName: "Bash", Content: "unrelated command output"}),
+		},
+	})
+	if result.Success || result.Content != "" || result.TranscriptPath == "" {
+		t.Fatalf("expected incomplete result with transcript and no synthesized report: %+v", result)
+	}
+	evidence := result.PartialEvidence
+	if !strings.Contains(evidence, "Read(target.go)") || !strings.Contains(evidence, "12\tverified line") || !strings.Contains(evidence, "[excerpt truncated]") {
+		t.Fatalf("missing evidence or source label: %q", evidence)
+	}
+	if strings.Contains(evidence, "OMIT_ME") || strings.Contains(evidence, "failed lookup") || strings.Contains(evidence, "unrelated command") {
+		t.Fatalf("unexpected raw output included: %q", evidence)
+	}
+}
+
 func TestInterpretStopReasonExplainsBreadthStops(t *testing.T) {
 	success, msg := interpretStopReason(&core.Result{
 		StopReason: core.StopToolBudget,
@@ -181,7 +238,7 @@ func TestInterpretStopReasonExplainsBreadthStops(t *testing.T) {
 		t.Error("tool budget stop must not report success")
 	}
 	if !strings.Contains(msg, "tool-use budget") || !strings.Contains(msg, "15") {
-		t.Errorf("tool budget message = %q, want the budget and a partial-report note", msg)
+		t.Errorf("tool budget message = %q, want the budget and count", msg)
 	}
 
 	success, msg = interpretStopReason(&core.Result{StopReason: core.StopNoProgress}, 0)

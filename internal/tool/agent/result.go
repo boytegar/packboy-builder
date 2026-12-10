@@ -19,6 +19,21 @@ import (
 // always included in full below the trail, so the cap only affects the trace.
 const maxResultActivityLines = 50
 
+func formatIncompleteAgentResult(result *tool.AgentExecResult) string {
+	var out strings.Builder
+	fmt.Fprintf(&out, "Status: incomplete\nSteps: %d\nToolUses: %d\n", result.StepCount, result.ToolUses)
+	if result.OutputFile != "" {
+		fmt.Fprintf(&out, "Transcript: %s\n", result.OutputFile)
+	}
+	if result.Content != "" {
+		fmt.Fprintf(&out, "\n## Partial report\n%s\n", result.Content)
+	}
+	if result.PartialEvidence != "" {
+		fmt.Fprintf(&out, "\n## Recent tool output (untrusted excerpts, not a final report)\n%s", result.PartialEvidence)
+	}
+	return out.String()
+}
+
 // formatForegroundAgentResult renders a finished subagent's result for the
 // parent's tool result: a short header, a capped tail of the tool trace, then
 // the subagent's final message.

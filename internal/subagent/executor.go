@@ -264,7 +264,9 @@ func (e *Executor) Run(ctx context.Context, req tool.AgentExecRequest) (*AgentRe
 	e.fireSubagentStart(run.req, run.hookID)
 
 	result, err := e.executePreparedRun(ctx, run)
-	if err != nil && shouldRetryWithParentModel(err, run.cfg.modelID, e.parentModelID) {
+	// Only fall back before any inference completed. Restarting after progress
+	// would lose the evidence and could repeat mutations the first run made.
+	if err != nil && (result == nil || result.Steps == 0) && shouldRetryWithParentModel(err, run.cfg.modelID, e.parentModelID) {
 		run.cfg.provider = e.provider
 		run.cfg.modelID = e.parentModelID
 		result, err = e.executePreparedRun(ctx, run)
@@ -436,13 +438,8 @@ func (e *Executor) prepareRunConfig(ctx context.Context, req tool.AgentExecReque
 		maxSteps = minMaxSteps
 	}
 
-	// Breadth budgets: 0 means "use the default". Unlike maxSteps an explicit 0
-	// cannot mean unlimited — an unbounded subagent is exactly the failure this
-	// guards, so there is no opt-out short of a positive override.
-	maxToolUses := config.MaxToolUses
-	if maxToolUses <= 0 {
-		maxToolUses = defaultMaxToolUses
-	}
+	complexity := normalizeComplexity(req.Complexity, config.Complexity)
+	maxToolUses := resolveToolBudget(config, complexity)
 	maxRepeatedCalls := config.MaxRepeatedCalls
 	if maxRepeatedCalls <= 0 {
 		maxRepeatedCalls = defaultMaxRepeatedCalls
@@ -452,8 +449,6 @@ func (e *Executor) prepareRunConfig(ctx context.Context, req tool.AgentExecReque
 	if err != nil {
 		return nil, err
 	}
-
-	complexity := normalizeComplexity(req.Complexity, config.Complexity)
 
 	return &runConfig{
 		config:           config,
@@ -467,6 +462,26 @@ func (e *Executor) prepareRunConfig(ctx context.Context, req tool.AgentExecReque
 		permMode:         permMode,
 		complexity:       complexity,
 	}, nil
+}
+
+// Built-in budgets are presets; a positive budget in a user-defined agent is
+// an explicit override. An unset budget always gets a bounded default.
+func resolveToolBudget(config *AgentConfig, complexity string) int {
+	if config.Source != "builtin" && config.MaxToolUses > 0 {
+		return config.MaxToolUses
+	}
+	preset := config.MaxToolUses
+	if preset <= 0 {
+		preset = defaultMaxToolUses
+	}
+	switch complexity {
+	case "light":
+		return min(preset, defaultMaxToolUses/2)
+	case "heavy":
+		return max(preset, defaultMaxToolUses) * 2
+	default:
+		return max(preset, defaultMaxToolUses)
+	}
 }
 
 func (e *Executor) fireSubagentStart(req tool.AgentExecRequest, agentHookID string) {
@@ -657,7 +672,7 @@ func interpretStopReason(result *core.Result, maxSteps int) (success bool, errMs
 			errMsg = "reached maximum steps"
 		}
 	case core.StopToolBudget:
-		errMsg = fmt.Sprintf("reached tool-use budget (%d) before finishing; reported partial findings", result.ToolUses)
+		errMsg = fmt.Sprintf("reached tool-use budget (%d) before finishing", result.ToolUses)
 	case core.StopNoProgress:
 		errMsg = "no progress: the same tool call was repeated without new information"
 	case core.StopMaxOutputRecoveryExhausted:
