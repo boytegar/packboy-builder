@@ -2,13 +2,17 @@ package app
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/boytegar/packboy-builder/internal/agent"
 	"github.com/boytegar/packboy-builder/internal/app/conv"
+	"github.com/boytegar/packboy-builder/internal/app/input"
 	"github.com/boytegar/packboy-builder/internal/core"
+	"github.com/boytegar/packboy-builder/internal/hook"
 	"github.com/boytegar/packboy-builder/internal/llm"
+	"github.com/boytegar/packboy-builder/internal/setting"
 )
 
 // restartStubProvider lets the foreground Session run without contacting a
@@ -33,6 +37,41 @@ func (p *restartStubProvider) Stream(_ context.Context, opts llm.CompletionOptio
 
 func (*restartStubProvider) ListModels(context.Context) ([]llm.ModelInfo, error) { return nil, nil }
 func (*restartStubProvider) Name() string                                        { return "restart-stub" }
+
+func TestChangeCwdUpdatesLiveAgentPrompt(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	initial, next := t.TempDir(), t.TempDir()
+	sess := &agent.Session{}
+	if err := sess.Start(agent.BuildParams{Provider: &restartStubProvider{}, ModelID: "m", CWD: initial}, nil); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(sess.Stop)
+	settings := setting.NewData()
+	m := model{
+		env:           env{CWD: initial},
+		userInput:     input.New(initial, 80, nil, input.SelectorDeps{}),
+		learnedStores: &learnedStoreContext{},
+		services: services{
+			Agent:   sess,
+			Setting: setting.New(settings),
+			Hook:    hook.NewEngine(settings, "", initial, ""),
+		},
+	}
+	sys := sess.System()
+	if !strings.Contains(sys.Prompt(), "\ncwd: "+initial+"\n") {
+		t.Fatal("initial agent prompt did not contain the opened directory")
+	}
+
+	m.applyToolSideEffects("Bash", map[string]any{"cwd": next})
+	if sess.System() != sys {
+		t.Fatal("changing directory replaced the running agent's system")
+	}
+	if got := sys.Prompt(); !strings.Contains(got, "\ncwd: "+next+"\n") || strings.Contains(got, "\ncwd: "+initial+"\n") {
+		t.Fatalf("agent prompt did not replace %q with the current directory %q", initial, next)
+	}
+}
 
 // A stop may happen before the next call to ensureAgentSession (for example an
 // agent toggle or a terminal outbox event). The live core chain must survive

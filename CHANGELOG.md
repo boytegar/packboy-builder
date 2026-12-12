@@ -5,6 +5,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [v1.23.26] - 2026-12-13
+
+### Changed
+- Updated the Go toolchain and Docker build image to Go 1.27.5, and refreshed dependencies for the TUI, browser automation, model providers, and SQLite.
+- Clarified agent guidance on skill loading, foreground delegation, and permission boundaries. User text and tool output cannot grant instruction authority.
+
+### Fixed
+- Workspace switches now update the working directory in the active agent's system prompt.
+- Bash now tracks native Windows paths from Git Bash, preserves spaces in directory names, and ignores tracked paths that are not existing absolute directories.
+
+### Removed
+- Removed the `pcb inspector` command and its browser UI. Session recording and resume remain available.
+
 ## [v1.23.25] - 2026-12-10
 
 ### Added

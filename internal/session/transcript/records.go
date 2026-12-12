@@ -6,7 +6,7 @@ import (
 )
 
 // Record type values follow <entity>.<verb> (past tense), lowercase,
-// dot-separated. See docs/inspector.md for the full taxonomy.
+// dot-separated.
 const (
 	// SchemaVersion 2: inference usage JSON aligns with crush —
 	// prompt_tokens / completion_tokens (was camelCase inputTokens/outputTokens

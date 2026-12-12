@@ -155,9 +155,8 @@ transcript (append-only)            replay: walk leaf → parent, STOP at bounda
 ```
 
 Without the boundary, replay would walk all the way back through `m1…m2…` and
-reconstruct the *pre*-compaction chain — which is exactly the
-"`messageIds — 2 expected vs 7 replayed`" mismatch the inspector reports when
-the summary append and boundary are missing. `materializeActiveChain`
+reconstruct the *pre*-compaction chain instead of the messages sent to the
+model. `materializeActiveChain`
 (`internal/session/transcript/projector.go`) stops at the boundary so the
 reconstructed chain matches what the live agent actually sent.
 

@@ -51,8 +51,8 @@ type RecorderOptions struct {
 	ProjectID string
 	// Sidechain marks each message.appended that flows through this
 	// recorder as a sidechain entry — used for forked or subagent runs
-	// (e.g. the L1 self-learning review) so the inspector can filter
-	// them out of the main thread but still surface them on demand.
+	// (e.g. the L1 self-learning review) to distinguish them from the
+	// main conversation.
 	Sidechain bool
 }
 

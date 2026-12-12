@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -422,7 +423,13 @@ func prepareCwdTracking(command string) (string, string, func()) {
 	cleanup := func() {
 		_ = os.Remove(tmp.Name())
 	}
-	wrapped := "trap 'pwd > \"$" + cwdFileEnvVar + "\"' EXIT\n" + command
+	pwd := "builtin pwd"
+	if runtime.GOOS == "windows" {
+		// Git Bash's plain pwd emits /c/..., which is not an absolute Go path
+		// on Windows. Prefer the MSYS native spelling (e.g. C:/...).
+		pwd = "{ builtin pwd -W 2>/dev/null || builtin pwd; }"
+	}
+	wrapped := "trap '" + pwd + " > \"$" + cwdFileEnvVar + "\"' EXIT\n" + command
 	return wrapped, tmp.Name(), cleanup
 }
 
@@ -434,8 +441,11 @@ func readTrackedCwd(path, fallback string) string {
 	if err != nil {
 		return ""
 	}
-	newCwd := filepath.Clean(strings.TrimSpace(string(data)))
-	if newCwd == "" || newCwd == "." || newCwd == filepath.Clean(fallback) {
+	newCwd := filepath.Clean(strings.TrimSuffix(strings.TrimSuffix(string(data), "\n"), "\r"))
+	if !filepath.IsAbs(newCwd) || newCwd == filepath.Clean(fallback) {
+		return ""
+	}
+	if info, err := os.Stat(newCwd); err != nil || !info.IsDir() {
 		return ""
 	}
 	return newCwd

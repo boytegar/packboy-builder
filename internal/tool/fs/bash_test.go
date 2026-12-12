@@ -52,15 +52,45 @@ func TestBashFailureWithoutOutputHasZeroDisplayLines(t *testing.T) {
 	}
 }
 
+func TestBashToolKeepsOpenedDirectoryWithoutCd(t *testing.T) {
+	cwd := filepath.Join(t.TempDir(), "opened project")
+	if err := os.Mkdir(cwd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cwd, "marker"), []byte("workspace"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	result := new(BashTool).ExecuteApproved(context.Background(), map[string]any{
+		"command": `if [[ -f marker ]]; then printf workspace; else exit 1; fi`,
+	}, cwd)
+	if !result.Success || result.Output != "workspace" {
+		t.Fatalf("command did not run in the opened directory: %+v", result)
+	}
+	if got := result.HookResponse.(map[string]any)["cwd"]; got != nil {
+		t.Errorf("command without cd reported a directory change: %q", got)
+	}
+}
+
+func TestReadTrackedCwdRejectsRelativePath(t *testing.T) {
+	cwd := t.TempDir()
+	file := filepath.Join(cwd, "cwd")
+	if err := os.WriteFile(file, []byte("relative/path\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := readTrackedCwd(file, cwd); got != "" {
+		t.Errorf("readTrackedCwd() = %q, want no directory change", got)
+	}
+}
+
 func TestBashToolTracksChangedDirectory(t *testing.T) {
 	cwd := t.TempDir()
-	subdir := filepath.Join(cwd, "subdir")
+	subdir := filepath.Join(cwd, "project subdir")
 	if err := os.MkdirAll(subdir, 0o755); err != nil {
 		t.Fatalf("MkdirAll() error = %v", err)
 	}
 
 	result := (&BashTool{}).ExecuteApproved(context.Background(), map[string]any{
-		"command": "cd subdir",
+		"command": `cd "project subdir"`,
 	}, cwd)
 	if !result.Success {
 		t.Fatalf("ExecuteApproved() failed: %s", result.Error)

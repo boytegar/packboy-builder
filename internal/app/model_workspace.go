@@ -10,6 +10,7 @@ import (
 
 	"github.com/boytegar/packboy-builder/internal/app/trigger"
 	"github.com/boytegar/packboy-builder/internal/confdir"
+	"github.com/boytegar/packboy-builder/internal/core/system"
 	"github.com/boytegar/packboy-builder/internal/hook"
 	"github.com/boytegar/packboy-builder/internal/persona"
 	"github.com/boytegar/packboy-builder/internal/subagent"
@@ -21,6 +22,9 @@ func (m *model) changeCwd(newCwd string) {
 	}
 	oldCwd := m.env.CWD
 	m.env.CWD = newCwd
+	if sys := m.services.Agent.System(); sys != nil {
+		system.SetEnvironment(sys, system.Environment{Cwd: newCwd}, "cwd_changed")
+	}
 	m.env.IsGit = m.services.Setting.IsGitRepo(newCwd)
 	m.userInput.HandleCwdChange(newCwd)
 	m.env.ClearCachedInstructions()

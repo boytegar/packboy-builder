@@ -32,7 +32,7 @@ Packboy Builder 是一个开源的终端 Agent 运行时：一个原生 Go 二�
 
 **快** —— ~0.01s 冷启动，一次完整的工具调用任务端到端 ~3.3s。你等的是模型，不是客户端（[基准测试](#基准测试packboy-builder-vs-claude-code)）。
 
-**开** —— 模型、skills、subagents、MCP servers，想接就接；system prompt、Autopilot 的目标、自我学习的策略，都由你来写；`pcb inspector` 回放任意一次运行。
+**开** —— 模型、skills、subagents、MCP servers，想接就接；system prompt、Autopilot 的目标、自我学习的策略，都由你来写。
 
 **小的是开销，不是 Agent 的能力。**
 
@@ -81,7 +81,7 @@ curl -fsSL https://raw.githubusercontent.com/boytegar/packboy-builder/main/insta
 <details>
 <summary><b>其他方式</b></summary>
 
-**通过 Go Install（需要 Go 1.25.8+）**
+**通过 Go Install（需要 Go 1.27.5+）**
 
 ```bash
 go install github.com/boytegar/packboy-builder/cmd/pcb@latest
@@ -141,7 +141,6 @@ pcb -r                       # 选择历史会话恢复
 |---|---|
 | `pcb version [--json]` | 输出版本、构建时间、Go 版本与 commit |
 | `pcb update` | 检查并安装新版本 |
-| `pcb inspector` | 为当前项目的会话启动本地转录检查器。只读；默认绑定 `127.0.0.1` 的随机端口（`--addr` 固定端口，`--no-open` 不打开浏览器） |
 | `pcb agent run` | 无界面运行 agent：`--prompt`、`--name`、`--model`、`--max-steps` |
 | `pcb plugin` | `list` · `install <plugin>@<marketplace>` · `uninstall` · `enable` · `disable` · `validate` · `info`（多数支持 `-s/--scope user\|project\|local`） |
 | `pcb mcp` | `add` · `add-json` · `edit` · `list` · `get` · `remove`（通过 `-t/--transport` 选 stdio、http 或 sse） |
@@ -299,5 +298,5 @@ plugins-local/      # 本地插件（git-ignored）
 - [系统 Prompt](docs/concepts/harness-channels.md) —— Slot 模型、persona、技能/agent 注入
 - [Subagents](docs/packages/2-feature/subagent.md) · [Skills](docs/packages/2-feature/skill.md) · [Plugins](docs/packages/2-feature/plugin.md) · [MCP](docs/packages/2-feature/mcp.md)
 - [Hooks](docs/packages/2-feature/hook.md) · [Permissions](docs/concepts/permission-model.md) · [Tasks](docs/packages/2-feature/task.md)
-- [Inspector](docs/packages/2-feature/inspector.md) —— 本地 Web UI，用于转录回放与调试
+- [会话](docs/packages/2-feature/session.md) —— 会话记录、恢复与分叉
 - 每个包的设计文档见 [`docs/packages/`](docs/packages/)，从[包索引](docs/packages/index.md)开始

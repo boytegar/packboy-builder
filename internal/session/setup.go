@@ -204,9 +204,8 @@ func loadLeafIfExists(st *Store, sessionID string) string {
 
 // NewSidechainRecorder returns a fresh Recorder bound to a NEW session
 // that is its own resumable transcript ("pcb --resume <id>" replays
-// the fork in isolation), parented under the live main session via
-// agentID so the inspector can still associate them. Each fork should
-// call this once and pass the result as the fork agent's
+// the fork in isolation), with the parent session ID and agent ID in its
+// session ID. Each fork should call this once and pass the result as the fork agent's
 // core.Config.OnEvent. The recorder is not cached because there can be
 // many concurrent forks of different kinds.
 //
@@ -239,9 +238,7 @@ func (s *Setup) NewSidechainRecorder(agentID, provider, model string, maxTokens 
 		MaxTokens: maxTokens,
 		Cwd:       st.cwd,
 		ProjectID: st.projectID,
-		// Sidechain flag is what the inspector reads to keep fork messages
-		// out of the main thread; without it the L1 review would pollute
-		// the main chain.
+		// Mark fork messages as separate from the main conversation.
 		Sidechain: true,
 	})
 }

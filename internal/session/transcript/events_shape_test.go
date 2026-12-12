@@ -11,8 +11,7 @@ import (
 )
 
 // TestEventsShape drives a realistic session through the FileStore and then
-// re-reads the JSONL line-by-line to assert every documented invariant from
-// docs/inspector.md:
+// re-reads the JSONL line-by-line to assert the following wire invariants:
 //
 //   - session.started carries every session-wide constant (provider, model,
 //     maxTokens, agentId, cwd, version) exactly once.

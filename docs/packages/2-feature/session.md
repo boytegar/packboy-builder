@@ -12,9 +12,9 @@ lives in the `transcript` subpackage.
 ## Purpose
 
 Each pcb run is a session. Sessions are auto-saved as JSONL transcripts
-under `~/.pcb/projects/<workdir-hash>/`. `--continue` and `--resume` use the
-list/load APIs here to restore a previous session's messages; `--fork`
-duplicates one mid-stream.
+under `<project>/.pcb/sessions/transcripts/<session-id>.jsonl`. `--continue`
+and `--resume` use the list/load APIs here to restore a previous session's
+messages; `--fork` duplicates one mid-stream.
 
 ## Contract
 
@@ -80,7 +80,7 @@ equivalent.
 - `Setup` (`setup.go`) — concrete implementation, holds `SessionID`,
   `Store`, and the current `Recorder` under a mutex.
 - `Store` (`store.go`) — filesystem-backed JSON store under
-  `~/.pcb/projects/<hash>/`; provides Save / Load / List / Fork.
+  `<project>/.pcb/sessions/`; provides Save / Load / List / Fork.
 - `Recorder` (`recorder.go`) — writes the event-sourced transcript
   (one record per inference / tool call / hook / system mutation) into
   the `transcript` subpackage's filesystem store.
@@ -110,5 +110,4 @@ internal/session/transcript/projector_test.go — replay correctness.
 ## See Also
 
 - Code: `internal/session/`, `internal/session/transcript/`
-- Replay UI: [`packages/inspector.md`](inspector.md)
 - Layer: `feature`

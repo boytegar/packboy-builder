@@ -21,8 +21,7 @@ see [`reference/dependency-rules.md`](../reference/dependency-rules.md) and
    Four extension primitives; *plugin* is one *source* among many — see
    [`concepts/extension-model.md`](extension-model.md).
 4. **Sessions** — transcript persistence, resume, fork, projection
-   (`internal/session`). Replayable in the inspector
-   (`internal/inspector`).
+   (`internal/session`).
 5. **Providers** — pluggable LLM backends
    (`internal/llm/{anthropic,openai,google,...}`) and search backends
    (`internal/search/{exa,tavily,brave,serper}`).
@@ -81,7 +80,7 @@ cmd  →  app  →  feature  →  core  →  infrastructure
 | --- | --- |
 | `cmd` | `cmd/*` |
 | `app` | `internal/app` and subpackages |
-| `feature` | Business-domain packages (agent, hook, skill, plugin, mcp, llm, tool, task, subagent, session, command, cron, persona, inspector, search, worktree, setting, reminder, selflearn, image) |
+| `feature` | Business-domain packages (agent, hook, skill, plugin, mcp, llm, tool, task, subagent, session, command, cron, persona, search, worktree, setting, reminder, selflearn, image) |
 | `core` | `internal/core` |
 | `infrastructure` | `internal/{log,secret,filecache,markdown,proc,confdir}` |
 

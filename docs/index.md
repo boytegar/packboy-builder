@@ -35,7 +35,7 @@ explanations here.
   `reference/cli-startup.md`, `reference/loop.md`,
   `reference/file-naming.md`, `reference/minmax-provider.md`.
 
-- `guides/index.md` — task how-tos: getting started, the inspector, explore
+- `guides/index.md` — task how-tos: getting started, explore
   mode, and writing skills / subagents / plugins / providers.
 - `operations/index.md` — build, test, release, troubleshoot, benchmark, and
   the small-footprint rationale.

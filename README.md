@@ -34,7 +34,7 @@ Three properties, and Packboy Builder refuses to trade any one of them for the o
 
 **Fast** — ~0.01s cold start, and a full tool-use task returns in ~3.3s end to end. What you wait on is the model, not the client ([benchmark](#benchmark-packboy-builder-vs-claude-code)).
 
-**Open** — plug in models, skills, subagents, and MCP servers; write your own system prompt, autopilot goals, and self-learning strategy; replay any run in `pcb inspector`.
+**Open** — plug in models, skills, subagents, and MCP servers; write your own system prompt, autopilot goals, and self-learning strategy.
 
 **Minimal overhead, not a minimal agent.**
 
@@ -83,7 +83,7 @@ curl -fsSL https://raw.githubusercontent.com/boytegar/packboy-builder/main/insta
 <details>
 <summary><b>Other methods</b></summary>
 
-**Go Install (requires Go 1.25.8+)**
+**Go Install (requires Go 1.27.5+)**
 
 ```bash
 go install github.com/boytegar/packboy-builder/cmd/pcb@latest
@@ -144,7 +144,6 @@ positional is read as a session ID) and can take a pipe: `echo "msg" | pcb --sen
 |---|---|
 | `pcb version [--json]` | Print version, build time, Go version, and commit |
 | `pcb update` | Check for a newer release and install it |
-| `pcb inspector` | Serve the local transcript inspector for this project's sessions. Read-only; binds `127.0.0.1` on a random port by default (`--addr` to pin, `--no-open` to skip the browser) |
 | `pcb agent run` | Run a headless agent: `--prompt`, `--name`, `--model`, `--max-steps` |
 | `pcb plugin` | `list` · `install <plugin>@<marketplace>` · `uninstall` · `enable` · `disable` · `validate` · `info` (most take `-s/--scope user\|project\|local`) |
 | `pcb mcp` | `add` · `add-json` · `edit` · `list` · `get` · `remove` (stdio, http, or sse via `-t/--transport`) |
@@ -303,5 +302,5 @@ Comparable feature sets — the gap is client-side overhead, not capability. [`d
 - [System Prompt](docs/concepts/harness-channels.md) — Slot model, persona, skill/agent injection
 - [Subagents](docs/packages/2-feature/subagent.md) · [Skills](docs/packages/2-feature/skill.md) · [Plugins](docs/packages/2-feature/plugin.md) · [MCP](docs/packages/2-feature/mcp.md)
 - [Hooks](docs/packages/2-feature/hook.md) · [Permissions](docs/concepts/permission-model.md) · [Tasks](docs/packages/2-feature/task.md)
-- [Inspector](docs/packages/2-feature/inspector.md) — local web UI for transcript replay and debugging
+- [Sessions](docs/packages/2-feature/session.md) — transcript storage, resume, and fork
 - Per-package design under [`docs/packages/`](docs/packages/) — start at [Package Index](docs/packages/index.md)

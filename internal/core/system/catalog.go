@@ -287,13 +287,18 @@ type Environment struct {
 	Cwd string
 }
 
-// WithEnvironment registers the environment section. Callers should refresh
-// it via sys.Refresh("environment") when cwd changes mid-session.
+// WithEnvironment registers the initial environment section. Use SetEnvironment
+// to replace it when the cwd changes mid-session.
 func WithEnvironment(env Environment) Option {
 	return func(cfg *buildConfig) {
 		e := env
 		cfg.env = &e
 	}
+}
+
+// SetEnvironment replaces the environment section with the current workspace snapshot.
+func SetEnvironment(sys core.System, env Environment, caller string) {
+	sys.Use(environmentSection(env), caller)
 }
 
 func environmentSection(env Environment) core.Section {
