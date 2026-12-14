@@ -5,6 +5,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [v1.24.0] - 2026-12-14
+
+### Added
+- Right-gutter scrollbar now supports grab-and-drag on the thumb (`internal/app/model_viewport.go`, `internal/app/view.go`):
+  - The scrollbar is a two-column overlay that keeps a minimum one column of chat body on narrow terminals, and the press region spans the full gutter instead of a single column.
+  - Thumb grabs remember the row offset inside the thumb, so the pointer stays anchored while dragging; clicks above or below the thumb page by one screen.
+  - Drags continue while the pointer leaves the gutter and stop cleanly on release outside it.
+- System prompt gained an explicit engineering workflow and tool-selection section covering evidence-first resolution of details, read-before-edit, end-to-end changes with tests, and verification reporting (`internal/core/system/prompts/behavior.txt`, `internal/core/system/testdata/main_session.txt`).
+
+### Changed
+- Mouse wheel scrolling now moves three rows per notch instead of twelve; `PgUp`/`PgDn` keep the twelve-row step (`internal/app/model_viewport.go`).
+- Scroll and scrollbar events only mark the view dirty when the viewport position actually changed, avoiding redundant full re-renders on scrolls that hit the top or bottom (`internal/app/update.go`).
+
+### Fixed
+- Scrollbar drag no longer jumps when the thumb is grabbed away from its top row; the drag ratio is computed against a stable thumb anchor and the previous single-column hit test that missed the gutter is gone (`internal/app/model_viewport.go`, `internal/app/view.go`).
+
 ## [v1.23.26] - 2026-12-13
 
 ### Changed

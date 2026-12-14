@@ -5,9 +5,8 @@ import (
 	"testing"
 
 	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-
-	"github.com/boytegar/packboy-builder/internal/app/kit"
 )
 
 // TestChatViewBodyHasNoScrollbarGlyphs ensures the conversation body returned
@@ -21,7 +20,7 @@ func TestChatViewBodyHasNoScrollbarGlyphs(t *testing.T) {
 	}
 	// Force enough content to scroll so the bar would be needed.
 	c.view("")
-	if _, _, needed := c.scrollbarGeometry(); !needed {
+	if _, needed := c.scrollbarGeometry(); !needed {
 		t.Fatalf("expected the scrollbar to be needed for overflowing content")
 	}
 
@@ -31,51 +30,23 @@ func TestChatViewBodyHasNoScrollbarGlyphs(t *testing.T) {
 	}
 }
 
-// TestScrollbarWidgetContainsSingleThumb verifies the standalone scrollbar
-// widget renders exactly one thumb marker (FocusBar accent) positioned at the
-// row reported by scrollThumbPosition, plus muted track cells for the rest.
-func TestScrollbarWidgetContainsSingleThumb(t *testing.T) {
-	c := newTestChatView(20, 6)
-	for i := 0; i < 60; i++ {
-		c.appendBlock(blockLine(i))
-	}
-	c.view("")
-
-	thumbRow, trackHeight, needed := c.scrollbarGeometry()
-	if !needed {
-		t.Fatalf("expected scrollbar to be needed for overflowing content")
-	}
-	if trackHeight != c.buf.Height() {
-		t.Fatalf("track height = %d, want viewport height %d", trackHeight, c.buf.Height())
-	}
-
-	bar := c.scrollbarWidget()
-	if bar == "" {
-		t.Fatal("scrollbarWidget returned empty for scrollable content")
-	}
-
-	// The thumb glyph is kit.FocusBar ("▎"); the track glyph is "│".
-	plain := ansi.Strip(bar)
-	thumb := ansi.Strip(kit.FocusBarStyle().Render(kit.FocusBar))
-	if got := strings.Count(plain, thumb); got != 1 {
-		t.Fatalf("thumb count = %d, want 1 (one thumb at the scroll position)", got)
-	}
-
-	barLines := strings.Split(plain, "\n")
-	if len(barLines) != trackHeight {
-		t.Fatalf("scrollbar widget line count = %d, want track height %d", len(barLines), trackHeight)
-	}
-	if barLines[thumbRow] != thumb {
-		t.Fatalf("thumb at row %d = %q, want %q", thumbRow, barLines[thumbRow], thumb)
-	}
-	for i, ln := range barLines {
-		if i == thumbRow {
-			continue
+func TestScrollbarWidgetRendersTwoByTwoThumb(t *testing.T) {
+	for _, height := range []int{6, 1} {
+		c := newTestChatView(20, height)
+		c.view(strings.Repeat("line\n", 30))
+		b, needed := c.scrollbarGeometry()
+		wantThumbHeight := min(2, height)
+		if !needed || b.trackHeight != height || b.thumbHeight != wantThumbHeight || b.thumbTop != height-wantThumbHeight {
+			t.Fatalf("height %d: unexpected bottom geometry: %+v, needed = %t", height, b, needed)
 		}
-		// Track rows are blank (copy-clean): shift-click full-width selection
-		// copies a space here, not a │ glyph.
-		if ln != " " {
-			t.Fatalf("track row %d = %q, want a space (no track glyph)", i, ln)
+		lines := strings.Split(c.scrollbarWidget(scrollbarWidth), "\n")
+		if len(lines) != height {
+			t.Fatalf("got %d scrollbar rows, want %d", len(lines), height)
+		}
+		for i, line := range lines {
+			if ansi.Strip(line) != "  " || (line != "  ") != (i >= b.thumbTop) {
+				t.Fatalf("height %d, row %d: unexpected scrollbar cells %q", height, i, line)
+			}
 		}
 	}
 }
@@ -87,49 +58,62 @@ func TestScrollbarWidgetEmptyWhenContentFits(t *testing.T) {
 	c.appendBlock("only a few lines\nfit here\n")
 	c.view("")
 
-	if _, _, needed := c.scrollbarGeometry(); needed {
+	if _, needed := c.scrollbarGeometry(); needed {
 		t.Fatal("scrollbar should not be needed when content fits")
 	}
-	if bar := c.scrollbarWidget(); bar != "" {
+	if bar := c.scrollbarWidget(scrollbarWidth); bar != "" {
 		t.Fatalf("scrollbarWidget must be empty when nothing to scroll, got:\n%q", bar)
 	}
 }
 
-// TestScrollbarWidgetTracksScrollPosition verifies the thumb row moves as the
-// viewport scrolls, so the indicator reflects the current position.
-//
-// Note: the first wheel-up from the bottom only exits follow mode (it captures
-// the current offset without moving) — this is the established viewport
-// contract (see TestChatViewportScrollFromBottomAfterLiveGrowth). A second
-// wheel-up is required to actually reveal older content and move the thumb.
-func TestScrollbarWidgetTracksScrollPosition(t *testing.T) {
-	c := newTestChatView(20, 5)
-	for i := 0; i < 60; i++ {
-		c.appendBlock(blockLine(i))
+func TestScrollbarDragKeepsGrabRowAndReachesBothEnds(t *testing.T) {
+	c := newTestChatView(20, 8)
+	c.view(strings.Repeat("line\n", 80))
+	b, _ := c.scrollbarGeometry()
+	// Grab the lower row of the thumb while at the bottom.
+	grabRow := b.thumbTop + 1
+	c.onScrollbar(scrollbarJumpMsg{action: scrollbarThumbStart, row: grabRow})
+	if c.onScrollbar(scrollbarJumpMsg{action: scrollbarThumbDrag, row: grabRow}) || c.scrollY != b.maxOffset {
+		t.Fatal("drag moved the viewport without vertical pointer motion")
 	}
-	c.view("")
+	c.onScrollbar(scrollbarJumpMsg{action: scrollbarThumbDrag, row: grabRow - 1})
+	moved, _ := c.scrollbarGeometry()
+	if moved.thumbTop != b.thumbTop-1 {
+		t.Fatalf("thumb top = %d, want %d after dragging one row", moved.thumbTop, b.thumbTop-1)
+	}
+	c.onScrollbar(scrollbarJumpMsg{action: scrollbarThumbDrag, row: 1})
+	if c.scrollY != 0 || c.follow {
+		t.Fatalf("top: scrollY = %d, follow = %t", c.scrollY, c.follow)
+	}
+	c.onScrollbar(scrollbarJumpMsg{action: scrollbarThumbDrag, row: grabRow})
+	if c.scrollY != b.maxOffset || !c.follow {
+		t.Fatalf("bottom: scrollY = %d, follow = %t", c.scrollY, c.follow)
+	}
+	c.onScrollbar(scrollbarJumpMsg{action: scrollbarThumbEnd})
+	if c.onScrollbar(scrollbarJumpMsg{action: scrollbarThumbDrag, row: 1}) {
+		t.Fatal("drag moved the viewport after release")
+	}
+}
 
-	topThumb, _, _ := c.scrollbarGeometry()
-	// First wheel-up exits follow mode without moving.
-	if !c.onScroll(scrollStep) {
-		t.Fatal("first wheel-up did not exit follow mode")
+func TestChatMouseUsesBothScrollbarColumnsAndSmallWheelSteps(t *testing.T) {
+	var m model
+	m.env.Width = 40
+	onMouse := m.View().OnMouse
+	for _, x := range []int{37, 38, 39, 40} {
+		cmd := onMouse(tea.MouseClickMsg{X: x, Y: 1, Button: tea.MouseLeft})
+		wantHit := x == 38 || x == 39
+		if (cmd != nil) != wantHit {
+			t.Fatalf("column %d: scrollbar hit = %t, want %t", x, cmd != nil, wantHit)
+		}
+		if wantHit && cmd() != (scrollbarJumpMsg{action: scrollbarThumbStart, row: 1}) {
+			t.Fatalf("column %d: unexpected scrollbar command", x)
+		}
 	}
-	// Second wheel-up actually scrolls toward older content.
-	if !c.onScroll(scrollStep) {
-		t.Fatal("second wheel-up did not move the view")
-	}
-	upThumb, _, _ := c.scrollbarGeometry()
-	if upThumb >= topThumb {
-		t.Fatalf("after scrolling up, thumb row %d must be < initial %d", upThumb, topThumb)
-	}
-
-	// Scroll back down toward the bottom; thumb should move toward the bottom.
-	for i := 0; i < 8; i++ {
-		c.onScroll(-scrollStep)
-	}
-	bottomThumb, _, _ := c.scrollbarGeometry()
-	if bottomThumb <= upThumb {
-		t.Fatalf("after scrolling to bottom, thumb row %d must be > scrolled-up %d", bottomThumb, upThumb)
+	for button, delta := range map[tea.MouseButton]int{tea.MouseWheelUp: 3, tea.MouseWheelDown: -3} {
+		cmd := onMouse(tea.MouseWheelMsg{Button: button})
+		if cmd == nil || cmd() != (scrollMsg{delta: delta}) {
+			t.Fatalf("wheel button %v: expected scroll delta %d", button, delta)
+		}
 	}
 }
 

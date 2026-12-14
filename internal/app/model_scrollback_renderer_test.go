@@ -116,13 +116,9 @@ func TestChatViewportScrollDirection(t *testing.T) {
 	c.buf.GotoBottom()
 	bottom := c.buf.YOffset()
 
-	// First wheel-up exits follow, pinning scrollY to the bottom; a second
-	// notch then reveals older content (offset toward 0).
-	if !c.onScroll(scrollStep) {
-		t.Fatalf("first wheel-up did not clear follow mode")
-	}
-	if !c.onScroll(scrollStep) {
-		t.Fatalf("second wheel-up did not move the view")
+	// The first wheel-up reveals older content immediately.
+	if !c.onScroll(wheelScrollStep) {
+		t.Fatalf("first wheel-up did not move the view")
 	}
 	up := c.buf.YOffset()
 	if up >= bottom {
@@ -130,11 +126,11 @@ func TestChatViewportScrollDirection(t *testing.T) {
 			bottom, up)
 	}
 	// Wheel-down reveals newer content again (offset grows back toward bottom).
-	if !c.onScroll(-scrollStep) {
+	if !c.onScroll(-wheelScrollStep) {
 		t.Fatalf("wheel-down did not move the view")
 	}
-	if down := c.buf.YOffset(); down <= up {
-		t.Fatalf("wheel-down must reveal newer content: offset %d -> %d", up, down)
+	if down := c.buf.YOffset(); down != bottom || !c.follow {
+		t.Fatalf("wheel-down: offset = %d, follow = %t; want %d and true", down, c.follow, bottom)
 	}
 }
 
@@ -173,20 +169,11 @@ func TestChatViewportScrollFromBottomAfterLiveGrowth(t *testing.T) {
 	} else {
 		t.Fatalf("growth while following must not leave follow mode")
 	}
-	if !c.onScroll(scrollStep) {
-		t.Fatalf("first wheel-up did not clear follow mode")
+	if !c.onScroll(wheelScrollStep) || c.follow {
+		t.Fatalf("first wheel-up must move the view and clear follow mode")
 	}
-	if got, want := c.scrollY, trueBottom; got != want {
-		t.Fatalf("scrollY after exiting follow = %d, want the true bottom %d - "+
-			"a stale yOffset makes the scroll start mid-screen", got, want)
-	}
-	// One more notch must reveal older content (offset decreases).
-	before := c.buf.YOffset()
-	if !c.onScroll(scrollStep) {
-		t.Fatalf("second wheel-up did not move the view")
-	}
-	if after := c.buf.YOffset(); after >= before {
-		t.Fatalf("wheel-up should reveal older content, got %d -> %d", before, after)
+	if got, want := c.scrollY, trueBottom-wheelScrollStep; got != want {
+		t.Fatalf("first wheel-up after live growth: offset = %d, want %d", got, want)
 	}
 }
 

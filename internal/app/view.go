@@ -20,11 +20,10 @@ import (
 
 var ghostTextStyle = lipgloss.NewStyle().Foreground(kit.CurrentTheme.TextDim)
 
-// chatBodyWidth is the chat-content width: the full window minus the one column
-// reserved for the right scrollbar. Chat rendering happens at this width so the
-// bar overlays cleanly without pushing wrapped lines off-screen.
+// chatBodyWidth reserves up to two rightmost columns for the scrollbar while
+// leaving at least one column for the chat body.
 func (m *model) chatBodyWidth() int {
-	return max(1, m.env.Width-1)
+	return max(1, m.env.Width-scrollbarWidth)
 }
 
 // attachScrollbar renders the chat body next to a standalone scrollbar column
@@ -35,7 +34,7 @@ func (m *model) attachScrollbar(chatSection string) string {
 	if m.chat == nil {
 		return chatSection
 	}
-	bar := m.chat.scrollbarWidget()
+	bar := m.chat.scrollbarWidget(m.env.Width - m.chatBodyWidth())
 	if bar == "" {
 		return chatSection
 	}
@@ -62,41 +61,37 @@ func (m *model) View() tea.View {
 	// AllMotion (1003) would also capture button-less motion and tends to
 	// break native text selection/copy, which defeats the scrollbar fix.
 	v.MouseMode = tea.MouseModeCellMotion
+	barCol, screenWidth := m.chatBodyWidth(), m.env.Width
 	v.OnMouse = func(msg tea.MouseMsg) tea.Cmd {
 		mouse := msg.Mouse()
-		// The scrollbar occupies the reserved right column (env.Width-1).
-		barCol := m.env.Width - 1
 		switch msg.(type) {
 		case tea.MouseWheelMsg:
 			switch mouse.Button {
 			case tea.MouseWheelUp:
-				return func() tea.Msg { return scrollMsg{delta: scrollStep} }
+				return func() tea.Msg { return scrollMsg{delta: wheelScrollStep} }
 			case tea.MouseWheelDown:
-				return func() tea.Msg { return scrollMsg{delta: -scrollStep} }
+				return func() tea.Msg { return scrollMsg{delta: -wheelScrollStep} }
 			}
 		case tea.MouseClickMsg:
 			// Agent accordions deliberately do not toggle on a generic chat click.
 			// chatView retains rendered ANSI blocks, not semantic row→tool-call bounds;
 			// guessing from Y toggles the wrong agent after wrapping, scrolling, or
 			// tracker insertion. Add hit-testing only with renderer-produced bounds.
-			// Press on the bar column: begin a thumb interaction. The row
-			// decides track page vs thumb grab; onScrollbar resolves it.
-			if mouse.Button == tea.MouseLeft && mouse.X == barCol {
+			// Press in the gutter; Update checks the thumb and track rows.
+			if mouse.Button == tea.MouseLeft && mouse.X >= barCol && mouse.X < screenWidth {
 				return func() tea.Msg {
 					return scrollbarJumpMsg{action: scrollbarThumbStart, row: mouse.Y}
 				}
 			}
 		case tea.MouseMotionMsg:
-			// Fires while the left button is held (AllMotion). Drive the drag;
-			// chatView.onScrollbar ignores it unless a drag is in progress.
+			// Cell motion reports drags even when the pointer leaves the gutter.
 			if mouse.Button == tea.MouseLeft || mouse.Button == tea.MouseNone {
 				return func() tea.Msg {
 					return scrollbarJumpMsg{action: scrollbarThumbDrag, row: mouse.Y}
 				}
 			}
 		case tea.MouseReleaseMsg:
-			// Release: end the drag. Only meaningful if a drag is in progress;
-			// onScrollbar clears dragRow regardless.
+			// Stop an active drag even if it ends outside the gutter.
 			return func() tea.Msg {
 				return scrollbarJumpMsg{action: scrollbarThumbEnd, row: mouse.Y}
 			}

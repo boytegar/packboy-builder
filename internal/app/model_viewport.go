@@ -23,10 +23,10 @@ import (
 	"github.com/boytegar/packboy-builder/internal/app/kit"
 )
 
-// scrollStep is the number of viewport rows one wheel notch or PgUp/PgDn
-// scrolls. A throwback to terminal paging: roughly a third of a typical
-// 40-row screen.
-const scrollStep = 12
+const (
+	scrollStep      = 12 // PgUp/PgDn
+	wheelScrollStep = 3  // rows per mouse wheel event
+)
 
 // chatMaxLinesDefault caps the rendered conversation scrollback kept in the
 // chat viewport, in physical terminal lines (at the current width). Once the
@@ -46,19 +46,13 @@ type scrollMsg struct{ delta int }
 // followMsg forces the chat back into follow mode (scroll to bottom).
 type followMsg struct{}
 
-// scrollbarAction is the logical scroll a mouse press/drag on the thin right
-// scrollbar gutter requests. The OnMouse handler packages one per press/drag
-// event; Update resolves it into a scrollY jump and (dis)engages drag state.
-// Enumerating logical actions (rather than raw columns) keeps the event loop
-// free of viewport math — it never reads scroll state off the event thread.
+// scrollbarAction describes pointer interactions with the right gutter.
 type scrollbarAction int
 
 const (
-	scrollbarTop        scrollbarAction = iota // click above the thumb (page up)
-	scrollbarBottom                            // click below the thumb (page down)
-	scrollbarThumbStart                        // press on the thumb: begin thumb-drag
-	scrollbarThumbDrag                         // thumb-drag: jump to the drag's Y ratio
-	scrollbarThumbEnd                          // release the thumb: end the drag
+	scrollbarThumbStart scrollbarAction = iota // press on the thumb or track
+	scrollbarThumbDrag                         // motion while dragging
+	scrollbarThumbEnd                          // release the thumb
 )
 
 // scrollbarJumpMsg is sent by the OnMouse press/drag handler for a pointer
@@ -109,10 +103,10 @@ type chatView struct {
 	// maxLines caps the rendered scrollback in physical lines (see
 	// chatMaxLinesDefault). 0 disables the cap.
 	maxLines int
-	// dragRow is the viewport-relative pointer row captured when a thumb-drag
-	// starts, so each drag event maps pointer row → scroll position against a
-	// stable thumb anchor. Set only while a drag is in progress.
-	dragRow int
+	// dragOffset is the row within the thumb where it was grabbed, or -1
+	// when not dragging. dragRow is the last pointer row handled.
+	dragOffset int
+	dragRow    int
 }
 
 // chatViewer wires the initial viewport with auto-follow on.
@@ -120,17 +114,13 @@ func chatViewer(width, height int) *chatView {
 	vp := viewport.New(viewport.WithWidth(width), viewport.WithHeight(height))
 	vp.SoftWrap = false          // blocks are already wrapped to Width at render time
 	vp.MouseWheelEnabled = false // wheel flows through scrollMsg into Update
-	// The right scrollbar is drawn as an overlay on the last column by
-	// renderScrollbarColumn() so the content width stays full-width while the
-	// bar is visible. No left/right gutter is added here — adding one would
-	// consume a column of content width forever.
 	return &chatView{
-		buf:       vp,
-		follow:    true,
-		height:    height,
-		maxLines:  chatMaxLinesDefault,
-		dragRow:   -1,
-		sizeDirty: true, // first render must flush the live tail into the viewport
+		buf:        vp,
+		follow:     true,
+		height:     height,
+		maxLines:   chatMaxLinesDefault,
+		dragOffset: -1,
+		sizeDirty:  true, // first render must flush the live tail into the viewport
 	}
 }
 
@@ -151,12 +141,7 @@ func (c *chatView) syncSizeIfNeeded(width, height int) {
 	c.sizeDirty = true
 }
 
-// view returns the current viewport slice plus a right scrollbar column (one
-// row per visible line), so the caller's chat pane owns the full terminal width
-// — content fills chatBodyWidth and the bar sits in the reserved last column.
-// view returns the conversation body only — the scrollbar is rendered as a
-// separate sibling column by the view layer (see scrollbarWidget), so it is
-// never part of the copyable chat text.
+// view returns only the conversation body. The scrollbar is a separate widget.
 func (c *chatView) view(live string) string {
 	if c == nil {
 		return live
@@ -165,45 +150,49 @@ func (c *chatView) view(live string) string {
 	return c.buf.View()
 }
 
-// scrollbarGeometry reports the thumb row, the track height, and whether a
-// scrollbar is needed at all (content taller than the viewport).
-func (c *chatView) scrollbarGeometry() (thumbRow, trackHeight int, needed bool) {
-	if c == nil || c.buf.Height() <= 0 {
-		return -1, 0, false
-	}
-	trackHeight = c.buf.Height()
-	thumbRow, needed = c.scrollThumbPosition()
-	return thumbRow, trackHeight, needed
+const (
+	scrollbarWidth  = 2
+	scrollbarHeight = 2
+)
+
+type scrollbarLayout struct {
+	thumbTop, thumbHeight, trackHeight, maxOffset int
 }
 
-// scrollbarWidget renders a 1-column scrollbar with a draggable thumb.
-// It is a standalone widget (not appended to chat text) so selecting chat
-// content never copies scrollbar glyphs.
-//
-// Only the thumb is drawn (the track is left blank) so that shift-click
-// full-width selection copies trailing spaces instead of a `│` glyph on every
-// line — the only character that can still ride along is the single thumb row.
-//
-// The thumb uses kit.FocusBar (the brand accent, "▎") to mark "you are here",
-// consistent with the TUI selection affordance per the design guide.
-func (c *chatView) scrollbarWidget() string {
-	if c == nil {
+func (b scrollbarLayout) travel() int { return b.trackHeight - b.thumbHeight }
+
+func (c *chatView) scrollbarGeometry() (scrollbarLayout, bool) {
+	if c == nil || c.buf.Height() <= 0 {
+		return scrollbarLayout{}, false
+	}
+	trackHeight := c.buf.Height()
+	maxOffset := c.buf.TotalLineCount() - trackHeight
+	if maxOffset <= 0 {
+		return scrollbarLayout{}, false
+	}
+	b := scrollbarLayout{
+		thumbHeight: min(scrollbarHeight, trackHeight),
+		trackHeight: trackHeight,
+		maxOffset:   maxOffset,
+	}
+	b.thumbTop = min(max(c.buf.YOffset(), 0), maxOffset) * b.travel() / maxOffset
+	return b, true
+}
+
+// scrollbarWidget draws an accent-colored thumb in a separate gutter. Both
+// the track and the thumb use spaces so native selection picks up no glyphs.
+func (c *chatView) scrollbarWidget(width int) string {
+	b, needed := c.scrollbarGeometry()
+	if !needed || width <= 0 {
 		return ""
 	}
-	thumbRow, trackHeight, needed := c.scrollbarGeometry()
-	if !needed || trackHeight <= 0 {
-		return ""
-	}
-	// Build the widget with the same height as the chat viewport so it stays
-	// vertically aligned row-for-row. Non-thumb rows are spaces (copy-clean),
-	// the thumb row is the focus glyph.
-	focus := kit.FocusBarStyle()
-	rows := make([]string, trackHeight)
-	for row := 0; row < trackHeight; row++ {
-		if row == thumbRow {
-			rows[row] = focus.Render(kit.FocusBar)
-		} else {
-			rows[row] = " "
+	blank := strings.Repeat(" ", width)
+	thumb := kit.FocusBarStyle().Background(kit.CurrentTheme.Focus).Render(blank)
+	rows := make([]string, b.trackHeight)
+	for row := range rows {
+		rows[row] = blank
+		if row >= b.thumbTop && row < b.thumbTop+b.thumbHeight {
+			rows[row] = thumb
 		}
 	}
 	return strings.Join(rows, "\n")
@@ -358,163 +347,84 @@ func (c *chatView) resetCache() {
 	c.dirty = true
 	c.follow = true
 	c.scrollY = 0
+	c.dragOffset = -1
 }
 
-// onScroll applies a user scroll delta. Returns true if the view actually
-// moved (so Update knows the frame is stale and must repaint).
+// onScroll moves up for a positive delta and resumes following at the bottom.
+// It reports whether the viewport or follow state changed.
 func (c *chatView) onScroll(delta int) bool {
-	if c == nil {
+	if c == nil || delta == 0 {
 		return false
 	}
-	// First wheel-up while following: capture the true bottom as scrollY and
-	// exit follow mode WITHOUT scrolling. This anchors the unfollow offset to
-	// the real content bottom so a subsequent wheel-up starts from the actual
-	// last line instead of a stale yOffset (fixes "at bottom yet scroll starts
-	// mid-screen"). Only a second wheel-up actually moves the view.
-	if delta > 0 && c.follow {
-		c.follow = false
-		c.scrollY = c.buf.YOffset()
-		return true
+	if c.follow {
+		// Anchor the first upward scroll to the bottom of the synced content,
+		// not to an offset saved before streaming grew the live tail.
+		c.buf.GotoBottom()
 	}
-	// Apply delta and clamp.
-	c.buf.SetYOffset(c.scrollY - delta)
-	ny := c.buf.YOffset()
-	if ny == c.scrollY {
-		// No movement. If wheeled down to true bottom, re-enable follow.
-		if delta < 0 && c.buf.AtBottom() {
-			c.follow = true
-			return true
-		}
-		return false
-	}
-	c.scrollY = ny
-	return true
+	return c.moveScrollTo(c.buf.YOffset() - delta)
 }
 
-// OnScrollbar handles a press/drag/release event on the right scrollbar
-// gutter, packaging logical actions into a scrollY jump. Called from Update
-// so the viewport math stays off the event loop; c may be nil (no chat yet).
-// Returns true when the view moved (frame stale, repaint needed).
+func (c *chatView) moveScrollTo(target int) bool {
+	before, wasFollowing := c.buf.YOffset(), c.follow
+	c.setScrollY(target)
+	return c.scrollY != before || c.follow != wasFollowing
+}
+
+// onScrollbar uses the same geometry for pointer events as for rendering.
 func (c *chatView) onScrollbar(msg scrollbarJumpMsg) bool {
 	if c == nil {
 		return false
 	}
-	// Clamp the pointer row into the viewport so a release beyond the chat
-	// region (drag escaping the bar) maps to a sensible scroll target.
-	row := msg.row
-	if h := c.buf.Height(); h > 1 {
-		if row < 0 {
-			row = 0
-		} else if row >= h {
-			row = h - 1
-		}
+	if msg.action == scrollbarThumbEnd {
+		c.dragOffset = -1
+		return false
+	}
+	b, needed := c.scrollbarGeometry()
+	if !needed {
+		c.dragOffset = -1
+		return false
 	}
 	switch msg.action {
-	case scrollbarTop, scrollbarBottom:
-		c.setJump(msg.action == scrollbarTop, c.buf.Height())
-		return true
 	case scrollbarThumbStart:
-		thumb, _ := c.scrollThumbPosition()
-		// Press on the thumb begins a drag; press elsewhere on the track pages
-		// one viewport in that direction.
-		if row == thumb {
+		if msg.row < 0 || msg.row >= b.trackHeight {
+			return false
+		}
+		c.dragOffset = -1
+		switch {
+		case msg.row < b.thumbTop:
+			return c.onScroll(b.trackHeight)
+		case msg.row >= b.thumbTop+b.thumbHeight:
+			return c.onScroll(-b.trackHeight)
+		default:
+			c.dragOffset = msg.row - b.thumbTop
 			c.dragRow = msg.row
-			return false
 		}
-		if row < thumb {
-			c.setJump(true, c.buf.Height())
-		} else {
-			c.setJump(false, c.buf.Height())
-		}
-		return true
 	case scrollbarThumbDrag:
-		// Motion while the button is held: map the row's fraction of the track
-		// to a fraction of the scrollable content. Keep dragRow armed so the
-		// next motion event continues the drag; scrollbarThumbEnd clears it.
-		if c.dragRow < 0 {
+		if c.dragOffset < 0 || msg.row == c.dragRow {
 			return false
 		}
-		if c.buf.TotalLineCount() <= c.buf.Height() {
+		c.dragRow = msg.row
+		travel := b.travel()
+		if travel == 0 {
+			// Drag outside a short track to reach the conversation endpoints.
+			if msg.row < 0 {
+				return c.moveScrollTo(0)
+			}
+			if msg.row >= b.trackHeight {
+				return c.moveScrollTo(b.maxOffset)
+			}
 			return false
 		}
-		maxY := c.buf.TotalLineCount() - c.buf.Height()
-		target := int(float64(row) / float64(max(1, c.buf.Height()-1)) * float64(maxY))
-		c.setScrollY(target)
-		return true
-	case scrollbarThumbEnd:
-		c.dragRow = -1
-		return false
+		top := min(max(msg.row-c.dragOffset, 0), travel)
+		// Round up to invert the floor division used to render the thumb.
+		return c.moveScrollTo((top*b.maxOffset + travel - 1) / travel)
 	}
 	return false
 }
 
-// jumpTo moves the scroll to the specified absolute position, or to the top /
-// bottom, engaging / disengaging follow mode accordingly. It mirrors the
-// existing wheel / key handling (which uses setScrollY). This is the one place
-// that resets both follow and scrollY, so the scrollbar and wheel/keyboard stay
-// consistent.
-func (c *chatView) setScrollY(ny int) {
-	if c == nil {
-		return
-	}
-	c.buf.SetYOffset(ny)
-	ny = c.buf.YOffset()
-	c.scrollY = ny
-	if c.scrollY >= c.buf.TotalLineCount()-c.buf.Height() {
-		c.follow = true
-		c.buf.GotoBottom()
-	} else {
-		c.follow = false
-	}
-}
-
-// setJump adjusts the current scroll position by delta rows (signed), exiting
-// follow mode when scrolling up/back and snapping back to the bottom at the end.
-// used by track clicks above/below the thumb.
-func (c *chatView) setJump(up bool, delta int) {
-	if up {
-		if c.follow {
-			c.follow = false
-			c.scrollY = c.buf.YOffset()
-		}
-		c.buf.SetYOffset(c.scrollY - delta)
-		c.scrollY = c.buf.YOffset()
-		if c.scrollY <= 0 {
-			c.follow = true
-		}
-	} else {
-		c.buf.SetYOffset(c.scrollY + delta)
-		c.scrollY = c.buf.YOffset()
-		if c.scrollY >= c.buf.TotalLineCount()-c.buf.Height() {
-			c.follow = true
-			c.buf.GotoBottom()
-		}
-	}
-	if c.scrollY > c.buf.TotalLineCount()-c.buf.Height() {
-		c.scrollY = c.buf.TotalLineCount() - c.buf.Height()
-		c.buf.SetYOffset(c.scrollY)
-	}
-}
-
-// scrollThumbPosition returns the viewport-relative row where the scrollbar
-// thumb should sit, and whether a thumb is needed (content taller than the
-// viewport). Returns -1,false when nothing is scrollable.
-func (c *chatView) scrollThumbPosition() (row int, needed bool) {
-	if c == nil || c.buf.Height() <= 0 {
-		return -1, false
-	}
-	total := c.buf.TotalLineCount()
-	height := c.buf.Height()
-	if total <= height {
-		return -1, false
-	}
-	fraction := float64(c.buf.YOffset()) / float64(total-height)
-	row = int(fraction * float64(height-1))
-	if row < 0 {
-		row = 0
-	}
-	if row > height-1 {
-		row = height - 1
-	}
-	return row, true
+// setScrollY clamps the target and enables follow only at the bottom.
+func (c *chatView) setScrollY(target int) {
+	c.buf.SetYOffset(target)
+	c.scrollY = c.buf.YOffset()
+	c.follow = c.buf.AtBottom()
 }

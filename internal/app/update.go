@@ -335,9 +335,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case flushResultMsg:
 		return m, m.handleFlushResult(msg)
 	case scrollMsg:
-		m.forceViewRender = true
-		if m.chat != nil && m.chat.onScroll(msg.delta) {
-			return m, nil
+		if m.chat.onScroll(msg.delta) {
+			m.forceViewRender = true
 		}
 		return m, nil
 	case followMsg:
@@ -348,9 +347,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case scrollbarJumpMsg:
-		m.forceViewRender = true
-		if m.chat != nil {
-			m.chat.onScrollbar(msg)
+		if m.chat.onScrollbar(msg) {
+			m.forceViewRender = true
 		}
 		return m, nil
 	case conv.QuestionResponseMsg:
