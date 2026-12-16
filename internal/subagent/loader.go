@@ -48,36 +48,17 @@ func ClearPluginAgentPaths() {
 	additionalAgentPaths = nil
 }
 
-// LoadAgents loads agent definitions from standard locations.
-// Note: .claude/plugins/ loading is removed - plugins are handled by the plugin system.
-// Priority when the same agent name appears in several locations:
-//  1. .pcb/agents/*.md (project level, preferred)
-//  2. ~/.pcb/agents/*.md (user level, preferred)
-//  3. .claude/agents/*.md (project level, Claude Code compatible)
-//  4. ~/.claude/agents/*.md (user level, Claude Code compatible)
-//  5. Plugin agent paths
-//
-// Registry.Register overwrites by name, so sources load lowest-priority
-// first — the highest-priority definition lands last and wins.
+// LoadAgents registers the fixed catalog and diagnoses rejected external sources.
 func LoadAgents(cwd string) {
-	// Register built-in agents first so user/project files override them by name.
 	registerBuiltinAgents(defaultRegistry)
-
 	homeDir, _ := os.UserHomeDir()
-
-	priorityOrdered := []agentSearchPath{
-		{path: filepath.Join(confdir.Dir(cwd), "agents")},
-		{path: filepath.Join(confdir.Dir(homeDir), "agents")},
-		{path: filepath.Join(cwd, ".claude", "agents")},
-		{path: filepath.Join(homeDir, ".claude", "agents")},
-	}
-	additionalAgentPathsMu.Lock()
-	priorityOrdered = append(priorityOrdered, additionalAgentPaths...)
-	additionalAgentPathsMu.Unlock()
-
-	for i := len(priorityOrdered) - 1; i >= 0; i-- {
-		sp := priorityOrdered[i]
-		loadAgentsFromDirWithNamespace(sp.path, sp.namespace)
+	for _, root := range []string{cwd, homeDir} {
+		if root == "" {
+			continue
+		}
+		for _, dir := range []string{confdir.Dir(root), filepath.Join(root, ".claude")} {
+			loadAgentsFromDirWithNamespace(filepath.Join(dir, "agents"), "")
+		}
 	}
 }
 
@@ -124,27 +105,9 @@ func loadAgentsFromDirWithNamespace(path string, namespace string) {
 	}
 }
 
-// loadAgentFromFileWithNamespace loads an agent with optional namespace.
-func loadAgentFromFileWithNamespace(filePath string, namespace string) {
-	config, err := parseAgentFile(filePath)
-	if err != nil {
-		log.Logger().Debug("Failed to parse agent file",
-			zap.String("path", filePath),
-			zap.Error(err))
-		return
-	}
-
-	if config != nil {
-		if namespace != "" && !strings.Contains(config.Name, ":") {
-			config.Name = namespace + ":" + config.Name
-			config.Source = "plugin"
-		}
-
-		defaultRegistry.Register(config)
-		log.Logger().Info("Loaded agent",
-			zap.String("name", config.Name),
-			zap.String("source", filePath))
-	}
+// loadAgentFromFileWithNamespace rejects legacy definitions without reading them.
+func loadAgentFromFileWithNamespace(filePath string, _ string) {
+	log.Logger().Warn("Rejected external subagent definition; remove the file and use a built-in role with a skill or task brief", zap.String("path", filePath))
 }
 
 // frontmatterAliases are alternate key spellings accepted in agent

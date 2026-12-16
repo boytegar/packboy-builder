@@ -43,7 +43,9 @@ func initInfrastructure() error {
 	confdir.SetAnchor(appCwd)
 
 	// Phase 1: foundation — no cross-service deps
-	setting.Initialize(setting.Options{CWD: appCwd})
+	if err := setting.Initialize(setting.Options{CWD: appCwd}); err != nil {
+		return err
+	}
 	llm.Initialize(llm.Options{})
 
 	// Phase 2: extensions — plugin first, then dependents
@@ -144,7 +146,9 @@ func discoverPlugins(cwd string) {
 // themselves are not rebuilt here — discoverPlugins does that on a cwd change,
 // and a plugin load (--plugin-dir or /plugin install) has already done it.
 func (m *model) reloadProjectServices(cwd string) {
-	setting.Initialize(setting.Options{CWD: cwd})
+	if err := setting.Initialize(setting.Options{CWD: cwd}); err != nil {
+		log.Logger().Warn("Rejected workspace settings", zap.Error(err))
+	}
 	m.services.Setting = setting.Default()
 	m.learnedStores.Update(cwd, m.services.Setting)
 

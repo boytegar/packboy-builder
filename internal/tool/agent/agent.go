@@ -39,6 +39,9 @@ func (t *AgentTool) SetExecutor(executor tool.AgentExecutor) {
 
 // PreparePermission prepares a permission request with agent metadata
 func (t *AgentTool) PreparePermission(ctx context.Context, params map[string]any, cwd string) (*perm.PermissionRequest, error) {
+	if tool.AgentIDFromContext(ctx) != "" {
+		return nil, fmt.Errorf("only the parent may spawn subagents")
+	}
 	agentName := tool.GetString(params, "name")
 
 	prompt, err := tool.RequireString(params, "prompt")
@@ -68,9 +71,9 @@ func (t *AgentTool) PreparePermission(ctx context.Context, params map[string]any
 	// registry reload while approval is pending cannot change what was approved.
 	config, resolvedConfig, ok := t.executor.ResolveAgentSelection(agentName)
 	if !ok {
-		return nil, fmt.Errorf("unknown or disabled agent: %s", agentName)
+		return nil, fmt.Errorf("%s", tool.AgentRoleError(agentName))
 	}
-	if !t.executor.CanSpawnWriteSubagent() && tool.IsWriteSubagent(mode, config) {
+	if mode == "edit" && (!t.executor.CanSpawnWriteSubagent() || config.Name != "implementer") {
 		return nil, fmt.Errorf("%s", tool.ErrDefaultModeExploreOnly)
 	}
 	if params == nil {
@@ -123,6 +126,24 @@ func effectivePermissionMode(mode string, config tool.AgentConfigInfo) string {
 	return config.PermissionMode
 }
 
+func writePaths(raw any) []string {
+	switch items := raw.(type) {
+	case []string:
+		return append([]string(nil), items...)
+	case []any:
+		paths := make([]string, 0, len(items))
+		for _, item := range items {
+			p, ok := item.(string)
+			if !ok {
+				return nil
+			}
+			paths = append(paths, p)
+		}
+		return paths
+	}
+	return nil
+}
+
 func parseAndValidateRequestMode(params map[string]any) (string, error) {
 	mode := tool.GetString(params, "mode")
 	switch mode {
@@ -148,6 +169,9 @@ func (t *AgentTool) Execute(ctx context.Context, params map[string]any, cwd stri
 // is what keeps the model flat — main spawns workers, workers do not.
 func (t *AgentTool) execute(ctx context.Context, params map[string]any, cwd string) toolresult.ToolResult {
 	start := time.Now()
+	if tool.AgentIDFromContext(ctx) != "" {
+		return toolresult.NewErrorResult(t.Name(), "only the parent may spawn subagents")
+	}
 
 	agentName := tool.GetString(params, "name")
 
@@ -183,9 +207,9 @@ func (t *AgentTool) execute(ctx context.Context, params map[string]any, cwd stri
 
 	config, resolvedConfig, ok := t.executor.ResolveAgentSelection(agentName)
 	if !ok {
-		return toolresult.NewErrorResult(t.Name(), fmt.Sprintf("unknown or disabled agent: %s", agentName))
+		return toolresult.NewErrorResult(t.Name(), tool.AgentRoleError(agentName))
 	}
-	if !t.executor.CanSpawnWriteSubagent() && tool.IsWriteSubagent(mode, config) {
+	if mode == "edit" && (!t.executor.CanSpawnWriteSubagent() || config.Name != "implementer") {
 		return toolresult.NewErrorResult(t.Name(), tool.ErrDefaultModeExploreOnly)
 	}
 
@@ -204,6 +228,7 @@ func (t *AgentTool) execute(ctx context.Context, params map[string]any, cwd stri
 		Model:               model,
 		MaxSteps:            maxSteps,
 		Mode:                mode,
+		WritePaths:          writePaths(params["write_paths"]),
 		Complexity:          complexity,
 		OnActivity:          onActivity,
 		OnQuestion:          onQuestion,

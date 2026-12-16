@@ -807,7 +807,7 @@ func NewData() *Data {
 // an isolated copy safe for mutation by the app layer.
 // It also merges external provider preferences (e.g., search provider
 // from providers.json) into the unified Data struct.
-func InitForApp(cwd string) *Data {
+func InitForApp(cwd string) (*Data, error) {
 	var (
 		settings *Data
 		err      error
@@ -817,12 +817,14 @@ func InitForApp(cwd string) *Data {
 	} else {
 		settings, err = Load()
 	}
-	_ = err
+	if err != nil {
+		return nil, err
+	}
 	if settings == nil {
 		settings = defaultData()
 	}
 	mergeProviderPreferences(settings)
-	return settings.Clone()
+	return settings.Clone(), nil
 }
 
 // mergeProviderPreferences reads external provider config files and merges

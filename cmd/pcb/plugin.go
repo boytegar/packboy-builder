@@ -13,11 +13,11 @@ import (
 var pluginCmd = &cobra.Command{
 	Use:   "plugin",
 	Short: "Manage plugins",
-	Long: `Manage plugins for extending Packboy Builder with skills, agents, hooks, and MCP servers.
+	Long: `Manage plugins for extending Packboy Builder with skills, commands, hooks, and MCP servers.
 
 Plugins bundle multiple components:
   - Skills: Custom skills invokable via slash commands
-  - Agents: Subagent definitions
+  - Commands: Custom slash commands
   - Hooks: Event handlers
   - MCP Servers: Model Context Protocol servers
   - LSP Servers: Language Server Protocol servers

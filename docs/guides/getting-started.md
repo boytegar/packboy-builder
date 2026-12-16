@@ -102,9 +102,9 @@ print mode — add `--send -` to reach the TUI instead.
 |---|---|---|
 | User | `~/.pcb/providers.json` | Provider connections, current model |
 | User | `~/.pcb/settings.json` | Permissions, hooks, env, persona, search provider |
-| User | `~/.pcb/skills/` `~/.pcb/agents/` `~/.pcb/commands/` `~/.pcb/plugins/` | Your personal extensions |
+| User | `~/.pcb/skills/` `~/.pcb/commands/` `~/.pcb/plugins/` | Your personal extensions |
 | Project | `<project>/.pcb/settings.json` | Per-project overrides |
-| Project | `<project>/.pcb/{skills,agents,commands}/` | Project-scoped extensions |
+| Project | `<project>/.pcb/{skills,commands}/` | Project-scoped extensions |
 | Project | `<project>/AGENTS.md` or `CLAUDE.md` | Auto-loaded into the agent prompt |
 
 See [`reference/configuration.md`](../reference/configuration.md) for the
@@ -113,8 +113,8 @@ full schema.
 ## What to Read Next
 
 - [Writing a skill](writing-a-skill.md) — your first user extension.
-- [Writing a subagent](writing-a-subagent.md) — define a parallel agent.
-- [Writing a plugin](writing-a-plugin.md) — bundle skills + agents + commands.
+- [Using subagents](writing-a-subagent.md) — delegate to a built-in role.
+- [Writing a plugin](writing-a-plugin.md) — bundle skills and commands.
 - [`docs/concepts/architecture.md`](../concepts/architecture.md) — how the system is built.
 - [`reference/slash-commands.md`](../reference/slash-commands.md) —
   every `/command`.

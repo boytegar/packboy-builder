@@ -126,12 +126,12 @@ func (t *MultiEditTool) ExecuteApproved(ctx context.Context, params map[string]a
 	}
 	written := make([]int, 0, len(files))
 	for i, f := range files {
-		if err := os.WriteFile(f.path, []byte(f.updated), f.mode); err != nil {
+		if err := writeToolFile(ctx, f.path, []byte(f.updated), f.mode); err != nil {
 			var report strings.Builder
 			fmt.Fprintf(&report, "Write failed for %s: %v\n", f.path, err)
 			for j := len(written) - 1; j >= 0; j-- {
 				prior := files[written[j]]
-				rollbackErr := os.WriteFile(prior.path, []byte(prior.original), prior.mode)
+				rollbackErr := writeToolFile(ctx, prior.path, []byte(prior.original), prior.mode)
 				if rollbackErr != nil {
 					fmt.Fprintf(&report, "%s: rollback failed: %v\n", prior.path, rollbackErr)
 				} else {

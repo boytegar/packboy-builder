@@ -1,6 +1,6 @@
 // Imperative user-driven model actions that don't fit a single sub-feature:
-// switching the active persona with a hot-patch of the running agent's prompt
-// parts and skills, plus opening and deleting personas from the picker.
+// switching the active persona's prompt and skills, plus opening and deleting
+// personas from the picker.
 package app
 
 import (
@@ -17,13 +17,13 @@ import (
 	"github.com/boytegar/packboy-builder/internal/setting"
 )
 
-// setActivePersona persists the persona choice and applies it without
-// restarting the session. Immediate: the persona's skills swap in-memory and
-// the running main agent's prompt parts (identity / behavior / rules) are
-// hot-patched, both visible on the next inference. The persona's settings
-// overlay (disabled tools, permissions) takes effect on the next agent
-// rebuild. Empty name = no persona (built-in defaults).
+// setActivePersona persists the selection and updates the prompt, skills, and agent allow-list.
 func (m *model) setActivePersona(name string) error {
+	if name != "" && name != persona.DefaultName {
+		if err := m.services.Persona.Validate(name); err != nil {
+			return err
+		}
+	}
 	if snap := m.services.Setting.Snapshot(); snap != nil && snap.Persona == name {
 		return nil
 	}
@@ -45,8 +45,6 @@ func (m *model) setActivePersona(name string) error {
 	}
 	_ = m.services.Setting.Reload(m.env.CWD)
 
-	// Skills (immediate): swap the in-memory persona skill set, then re-emit
-	// the skills-directory reminder so the model sees it on the next turn.
 	m.applyPersonaSkills()
 	m.applyPersonaAgents()
 	m.services.Reminder.RequeueSystemReminders()

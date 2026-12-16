@@ -32,22 +32,13 @@ func TestBuiltinAgentsRegistered(t *testing.T) {
 	}
 }
 
-func TestBuiltinResearcherIsExploreMode(t *testing.T) {
+func TestBuiltinReviewerIsExploreMode(t *testing.T) {
 	r := NewRegistry()
 	registerBuiltinAgents(r)
 
-	config, ok := r.Get("researcher")
-	if !ok {
-		t.Fatal("researcher agent not registered")
-	}
-	if config.PermissionMode != PermissionExplore {
-		t.Errorf("researcher mode = %q, want %q", config.PermissionMode, PermissionExplore)
-	}
-	if config.MaxSteps != 0 {
-		t.Errorf("researcher max-steps = %d, want 0 (unlimited)", config.MaxSteps)
-	}
-	if config.Model != "inherit" {
-		t.Errorf("researcher model = %q, want inherit", config.Model)
+	config, ok := r.Get("reviewer")
+	if !ok || config.PermissionMode != PermissionExplore || config.AllowWrite {
+		t.Fatalf("reviewer is not read-only: %+v", config)
 	}
 }
 
@@ -98,62 +89,6 @@ func TestBuiltinImplementerRegistered(t *testing.T) {
 	}
 }
 
-func TestBuiltinTesterRegistered(t *testing.T) {
-	r := NewRegistry()
-	registerBuiltinAgents(r)
-
-	config, ok := r.Get("tester")
-	if !ok {
-		t.Fatal("tester agent not registered")
-	}
-	if config.PermissionMode != PermissionAcceptEdits {
-		t.Errorf("tester mode = %q, want %q", config.PermissionMode, PermissionAcceptEdits)
-	}
-	if !config.AllowWrite {
-		t.Error("tester must have allow_write = true")
-	}
-	if config.MaxSteps != 40 {
-		t.Errorf("tester max-steps = %d, want 40", config.MaxSteps)
-	}
-	if config.Model != "inherit" {
-		t.Errorf("tester model = %q, want inherit", config.Model)
-	}
-	if config.SystemPrompt == "" {
-		t.Error("tester must have a system prompt")
-	}
-}
-
-func TestBuiltinWorkerRegistered(t *testing.T) {
-	r := NewRegistry()
-	registerBuiltinAgents(r)
-
-	config, ok := r.Get("worker")
-	if !ok {
-		t.Fatal("worker agent not registered")
-	}
-	if config.PermissionMode != PermissionAcceptEdits {
-		t.Errorf("worker mode = %q, want %q", config.PermissionMode, PermissionAcceptEdits)
-	}
-	if !config.AllowWrite {
-		t.Error("worker must have allow_write = true")
-	}
-	if !config.GeneralPurpose {
-		t.Error("worker must be general-purpose")
-	}
-	if config.Complexity != "medium" {
-		t.Errorf("worker complexity = %q, want medium", config.Complexity)
-	}
-	if config.SystemPrompt == "" {
-		t.Error("worker must have a system prompt")
-	}
-	if config.Model != "inherit" {
-		t.Errorf("worker model = %q, want inherit", config.Model)
-	}
-	if config.Source != "builtin" {
-		t.Errorf("worker source = %q, want builtin", config.Source)
-	}
-}
-
 func TestBuiltinExplorerRegistered(t *testing.T) {
 	r := NewRegistry()
 	registerBuiltinAgents(r)
@@ -183,9 +118,15 @@ func TestBuiltinExplorerRegistered(t *testing.T) {
 }
 
 func TestBuiltinAgentsCount(t *testing.T) {
-	configs := builtinAgentConfigs()
-	if len(configs) != 6 {
-		t.Errorf("expected 6 builtin agents (researcher, planner, implementer, tester, worker, explorer), got %d", len(configs))
+	want := map[string]bool{"implementer": true, "planner": true, "explorer": true, "reviewer": true}
+	for _, cfg := range builtinAgentConfigs() {
+		if !want[cfg.Name] {
+			t.Errorf("unexpected or duplicate role %q", cfg.Name)
+		}
+		delete(want, cfg.Name)
+	}
+	if len(want) != 0 {
+		t.Errorf("missing roles: %v", want)
 	}
 }
 
@@ -195,11 +136,9 @@ func TestBuiltinAgentsDeclareBreadthBudgets(t *testing.T) {
 	// so the default in prepareRunConfig alone is not enough — the shipped
 	// definitions must say what they expect, and explorer must stay tight.
 	want := map[string]int{
-		"researcher":  40,
+		"reviewer":    40,
 		"planner":     30,
 		"implementer": 60,
-		"tester":      40,
-		"worker":      60,
 		"explorer":    15,
 	}
 	seen := 0
@@ -218,24 +157,11 @@ func TestBuiltinAgentsDeclareBreadthBudgets(t *testing.T) {
 	}
 }
 
-func TestBuiltinAgentsOverriddenByFile(t *testing.T) {
+func TestBuiltinRegistryInitiallyUsesBuiltinDefinition(t *testing.T) {
 	r := NewRegistry()
 	registerBuiltinAgents(r)
-
-	// A user/project file with the same name must override the built-in.
-	override := &AgentConfig{
-		Name:           "researcher",
-		Description:    "custom override",
-		PermissionMode: PermissionDefault,
-		Model:          "inherit",
-	}
-	r.Register(override)
-
-	got, ok := r.Get("researcher")
-	if !ok {
-		t.Fatal("researcher not found after override")
-	}
-	if got.Description != "custom override" {
-		t.Errorf("override did not take effect: got %q", got.Description)
+	got, ok := r.Get("reviewer")
+	if !ok || got.Source != "builtin" {
+		t.Fatalf("expected builtin reviewer, got %+v", got)
 	}
 }

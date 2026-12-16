@@ -19,6 +19,7 @@ type preparedRun struct {
 	req       tool.AgentExecRequest
 	cfg       *runConfig
 	cwd       string
+	writer    tool.WorkspaceWriter
 	startedAt time.Time
 	hookID    string
 	// client is the live LLM client backing the run. Stored so a mid-run model
@@ -60,6 +61,9 @@ func (r *preparedRun) recordUsage(resp *core.InferResponse) {
 }
 
 func (e *Executor) prepareRun(ctx context.Context, req tool.AgentExecRequest) (*preparedRun, error) {
+	if tool.AgentIDFromContext(ctx) != "" {
+		return nil, fmt.Errorf("only the parent may spawn subagents")
+	}
 	if err := e.validateRequest(req); err != nil {
 		return nil, err
 	}
@@ -150,6 +154,9 @@ func (e *Executor) executePreparedRun(ctx context.Context, run *preparedRun) (*c
 	// its hook id purely as a sender identity — nothing routes back to a
 	// foreground worker, which blocks its spawning turn.
 	ctx = tool.WithAgentID(ctx, agentAddr)
+	if run.writer != nil {
+		ctx = tool.WithWorkspaceWriter(ctx, run.writer)
+	}
 
 	// A background subagent registers its task id with the broker for the
 	// length of the run. A routed message lands in the subagent's inbox and is

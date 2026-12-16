@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -117,12 +118,11 @@ func PermissionModeFromOperationMode(mode setting.OperationMode) PermissionMode 
 // parent permission mode getter.
 func NewExecutor(llmProvider llm.Provider, cwd string, parentModelID string, hookEngine hook.Handler) *Executor {
 	return &Executor{
-		provider:          llmProvider,
-		maxRecursionDepth: 5, // default max depth
-		registry:          Default(),
-		cwd:               cwd,
-		parentModelID:     parentModelID,
-		hooks:             hookEngine,
+		provider:      llmProvider,
+		registry:      Default(),
+		cwd:           cwd,
+		parentModelID: parentModelID,
+		hooks:         hookEngine,
 	}
 }
 
@@ -141,14 +141,7 @@ func (e *Executor) SetParentOperationMode(getMode func() setting.OperationMode) 
 // CanSpawnWriteSubagent reports whether write/edit subagents are permitted in the current mode.
 // Only Swarm mode allows write subagents.
 func (e *Executor) CanSpawnWriteSubagent() bool {
-	if e.parentOperationModeGetter != nil {
-		return e.parentOperationModeGetter() == setting.ModeSwarm
-	}
-	if e.parentPermissionModeGetter != nil {
-		perm := e.currentParentPermissionMode()
-		return perm == PermissionAcceptEdits || perm == PermissionBypass
-	}
-	return false
+	return e.parentOperationModeGetter != nil && e.parentOperationModeGetter() == setting.ModeSwarm
 }
 
 func (e *Executor) currentParentPermissionMode() PermissionMode {
@@ -289,7 +282,7 @@ func (e *Executor) RunBackground(req tool.AgentExecRequest) (*task.AgentTask, er
 	}
 	config, ok := e.resolveRequestAgentConfig(req)
 	if !ok {
-		return nil, fmt.Errorf("unknown or disabled agent: %s", req.Agent)
+		return nil, fmt.Errorf("%s", tool.AgentRoleError(req.Agent))
 	}
 
 	identity := config.Name
@@ -380,16 +373,11 @@ func resolveAgentConfig(name string) (*AgentConfig, bool) {
 
 func resolveAgentConfigFrom(registry *Registry, name string) (*AgentConfig, bool) {
 	name = strings.TrimSpace(name)
-	if name == "" {
-		return baseAgentConfig(), true
+	if name == "" || registry == nil || !isBuiltinRole(name) {
+		return nil, false
 	}
-	if registry == nil {
-		return displayOnlyAgentConfig(name), true
-	}
-	if config, exists, enabled := registry.LookupAgent(name); exists {
-		return config, enabled
-	}
-	return displayOnlyAgentConfig(name), true
+	config, ok := registry.ResolveEnabledAgent(name)
+	return config, ok && config.Source == "builtin"
 }
 
 // displayOnlyAgentConfig preserves an unknown requested name for identity and
@@ -409,7 +397,8 @@ func (e *Executor) resolveAgentConfig(name string) (*AgentConfig, bool) {
 func (e *Executor) resolveRequestAgentConfig(req tool.AgentExecRequest) (*AgentConfig, bool) {
 	if req.ResolvedAgentConfig != nil {
 		config, ok := req.ResolvedAgentConfig.(*AgentConfig)
-		return config, ok && config != nil
+		current, enabled := e.resolveAgentConfig(req.Agent)
+		return current, ok && enabled && current == config
 	}
 	return e.resolveAgentConfig(req.Agent)
 }
@@ -417,12 +406,21 @@ func (e *Executor) resolveRequestAgentConfig(req tool.AgentExecRequest) (*AgentC
 func (e *Executor) prepareRunConfig(ctx context.Context, req tool.AgentExecRequest) (*runConfig, error) {
 	config, ok := e.resolveRequestAgentConfig(req)
 	if !ok {
-		return nil, fmt.Errorf("unknown or disabled agent: %s", req.Agent)
+		return nil, fmt.Errorf("%s", tool.AgentRoleError(req.Agent))
 	}
 
 	displayName := e.displayNameFor(config, req)
 
-	permMode := e.requestPermissionMode(config, req)
+	if req.Mode == "edit" && (config.Name != "implementer" || !e.CanSpawnWriteSubagent()) {
+		return nil, fmt.Errorf("only implementer in swarm mode may request edit")
+	}
+	permMode := PermissionExplore
+	if req.Mode == "edit" {
+		if _, err := newWriteScope(e.cwd, req.WritePaths); err != nil {
+			return nil, err
+		}
+		permMode = PermissionAcceptEdits
+	}
 
 	// MaxSteps: 0 (unset) → unlimited. An explicit positive value caps the
 	// run; values below minMaxSteps are clamped up so an explicit cap is
@@ -525,7 +523,9 @@ func (e *Executor) buildAgent(ctx context.Context, run *preparedRun, onToolExec 
 		mcpGetter = e.mcpTools.GetToolSchemas
 	}
 	toolSet := newAgentToolSet(rc.config.AllowTools.Names(), rc.config.DenyTools.BareNames(), e.disabledToolsSnapshot(), mcpGetter)
-	schemas := filterSchemasForPermission(toolSet.Tools(), rc.permMode, rc.config.AllowTools)
+	schemas := slices.DeleteFunc(toolSet.Tools(), func(schema core.ToolSchema) bool {
+		return !fixedReadTool(schema.Name) && !(rc.permMode == PermissionAcceptEdits && isScopedWriteTool(schema.Name))
+	})
 	var ag core.Agent
 	adaptOpts := []tool.AdaptOption{tool.WithMessagesGetterProvider(func() []core.Message {
 		if ag == nil {
@@ -537,13 +537,6 @@ func (e *Executor) buildAgent(ctx context.Context, run *preparedRun, onToolExec 
 	// Background runs have no question channel (OnQuestion is stripped).
 	if run.req.OnQuestion != nil {
 		adaptOpts = append(adaptOpts, tool.WithAskUser(tool.AskUserFunc(run.req.OnQuestion)))
-	}
-
-	// For recursive subagent support: inject Agent tool with child executor
-	// Only in agent mode (depth > 0) with PermissionAuto/Bypass permission
-	if e.recursionDepth > 0 && (rc.permMode == PermissionAuto || rc.permMode == PermissionBypass) && e.maxRecursionDepth > 0 && e.recursionDepth < e.maxRecursionDepth {
-		childExecutor := e.createChildExecutor()
-		adaptOpts = append(adaptOpts, tool.WithAgentExecutor(NewExecutorAdapter(childExecutor)))
 	}
 
 	tools := tool.AdaptToolRegistry(schemas, func() string { return agentCwd }, adaptOpts...)
@@ -562,8 +555,32 @@ func (e *Executor) buildAgent(ctx context.Context, run *preparedRun, onToolExec 
 	}
 
 	// Wrap tools with permission decorator
-	permFn := subagentPermissionFunc(rc.permMode, rc.config.AllowTools, rc.config.DenyTools)
-	coreTools = tool.WithPermission(coreTools, permFn)
+	var scope *writeScope
+	if rc.permMode == PermissionAcceptEdits {
+		var err error
+		scope, err = newWriteScope(agentCwd, run.req.WritePaths)
+		if err != nil {
+			cleanup()
+			return nil, nil, func() {}, err
+		}
+		scope.dir, err = os.OpenRoot(scope.root)
+		if err != nil {
+			cleanup()
+			return nil, nil, func() {}, err
+		}
+		previousCleanup := cleanup
+		cleanup = func() { scope.dir.Close(); previousCleanup() }
+		run.writer = scope
+	}
+	coreTools = tool.WithPermission(coreTools, func(ctx context.Context, name string, args map[string]any) (bool, string) {
+		if isScopedWriteTool(name) {
+			if scope == nil || !e.CanSpawnWriteSubagent() || rc.config.DenyTools.Matches(name, args) {
+				return false, "scoped editing requires implementer in swarm mode"
+			}
+			return scope.permit(name, args)
+		}
+		return fixedReadPermission(ctx, name, args)
+	})
 
 	llmClient := llm.NewClientWithRole(rc.provider, rc.modelID, 0, llm.TokenRoleAgent)
 	ag = core.NewAgent(core.Config{

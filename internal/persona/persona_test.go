@@ -17,6 +17,27 @@ func writeFile(t *testing.T, path, content string) {
 	}
 }
 
+func TestRegistry_LoadsLegacyGlobalPersona(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	dir := filepath.Join(home, ".pcb", "personas", "legacy")
+	writeFile(t, filepath.Join(dir, "settings.json"), `{"description":"Legacy persona","permissions":{"deny":["Bash"]},"skills":{"example":"active"}}`)
+	writeFile(t, filepath.Join(dir, "system", "identity.md"), "Legacy identity")
+	writeFile(t, filepath.Join(dir, "skills", "example", "SKILL.md"), "Example skill")
+
+	p, ok := NewRegistry(t.TempDir()).Get("legacy")
+	if !ok {
+		t.Fatal("legacy global persona was not discovered")
+	}
+	if p.Scope != ScopeUser || p.Description != "Legacy persona" || p.Identity != "Legacy identity" || len(p.SkillDirs) != 1 {
+		t.Fatalf("incorrect global persona: %+v", p)
+	}
+	if p.Settings == nil || p.Settings.Skills["example"] != "active" || len(p.Settings.Permissions.Deny) != 1 || p.Settings.Permissions.Deny[0] != "Bash" {
+		t.Fatalf("legacy settings not parsed: %+v", p.Settings)
+	}
+}
+
 func TestParseDir_LoadsParts(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "ml-researcher")
 	writeFile(t, filepath.Join(dir, "system", "identity.md"), "You are an ML researcher.\n")

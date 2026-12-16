@@ -115,8 +115,7 @@ func (t *WriteTool) ExecuteApproved(ctx context.Context, params map[string]any, 
 	}
 
 	// Create parent directories if needed
-	dir := filepath.Dir(filePath)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := ensureToolParent(ctx, filePath); err != nil {
 		return toolresult.NewErrorResult(t.Name(), "failed to create directory: "+err.Error())
 	}
 
@@ -144,7 +143,7 @@ func (t *WriteTool) ExecuteApproved(ctx context.Context, params map[string]any, 
 	mode := os.FileMode(tool.GetInt(params, "mode", 0o644)) & 0o7777
 
 	// Write file
-	if err := os.WriteFile(filePath, []byte(content), mode); err != nil {
+	if err := writeToolFile(ctx, filePath, []byte(content), mode); err != nil {
 		return toolresult.NewErrorResult(t.Name(), "failed to write file: "+err.Error())
 	}
 	recordFileWritten(filePath)

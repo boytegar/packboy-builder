@@ -78,7 +78,8 @@ var agentToolParameters = map[string]any{
 		},
 		"name": map[string]any{
 			"type":        "string",
-			"description": "Choose an available agent, or name a new general-purpose agent for this task. New names are for display only.",
+			"description": "Required built-in role: implementer, planner, explorer, or reviewer.",
+			"enum":        []string{"implementer", "planner", "explorer", "reviewer"},
 		},
 		"run_in_background": map[string]any{
 			"type":        "boolean",
@@ -88,9 +89,13 @@ var agentToolParameters = map[string]any{
 			"type":        "number",
 			"description": "Maximum number of LLM inference steps. Omit (or 0) for unlimited steps (recommended to prevent premature step exhaustion); values below the safe minimum are clamped to 10.",
 		},
+		"write_paths": map[string]any{
+			"type": "array", "items": map[string]any{"type": "string"},
+			"description": "Required for implementer in edit mode: explicit workspace-relative file paths; no directories or globs.",
+		},
 		"mode": map[string]any{
 			"type":        "string",
-			"description": "Permission mode for the spawned agent: explore = read-only; edit = can modify files; default = use the named definition's configured mode, or inherit the parent session when name is empty.",
+			"description": "Default and explore are read-only. Edit is restricted to implementer in swarm mode with write_paths.",
 			"enum":        []string{"explore", "edit", "default"},
 		},
 		"complexity": map[string]any{
@@ -99,7 +104,7 @@ var agentToolParameters = map[string]any{
 			"enum":        []string{"light", "medium", "heavy"},
 		},
 	},
-	"required": []string{"description", "prompt"},
+	"required": []string{"name", "description", "prompt"},
 }
 
 var agentToolParametersDefaultMode = map[string]any{
@@ -115,7 +120,8 @@ var agentToolParametersDefaultMode = map[string]any{
 		},
 		"name": map[string]any{
 			"type":        "string",
-			"description": "Choose an available agent, or name a new general-purpose agent for this task. New names are for display only.",
+			"description": "Required built-in role: implementer, planner, explorer, or reviewer.",
+			"enum":        []string{"implementer", "planner", "explorer", "reviewer"},
 		},
 		"run_in_background": map[string]any{
 			"type":        "boolean",
@@ -136,7 +142,7 @@ var agentToolParametersDefaultMode = map[string]any{
 			"enum":        []string{"light", "medium", "heavy"},
 		},
 	},
-	"required": []string{"description", "prompt"},
+	"required": []string{"name", "description", "prompt"},
 }
 
 // Schema returns the model-facing tool definition for AgentStop.

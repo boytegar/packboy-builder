@@ -1,192 +1,28 @@
-# Writing a Subagent
+# Using subagents
 
-A subagent definition is a markdown-defined system prompt + tool
-subset + permission mode that the foreground agent can spawn via the
-`Agent` tool. Foreground subagents return a tool result; background ones notify
-the main conversation when done.
+PCB ships four roles. The parent must pass an explicit `name` when calling `Agent`.
 
-For the system-level design see [`packages/subagent.md`](../packages/2-feature/subagent.md)
-and [`concepts/extension-model.md`](../concepts/extension-model.md).
-
-## Where to Put It
-
-| Scope | Path |
+| Role | Job |
 |---|---|
-| Built-in | shipped with the binary (e.g. `researcher`); no file needed |
-| Project | `<project>/.pcb/agents/<name>.md` |
-| User | `~/.pcb/agents/<name>.md` |
-| Claude-compat | `<project>/.claude/agents/<name>.md`, `~/.claude/agents/<name>.md` |
+| `explorer` | Find facts and trace code paths. |
+| `planner` | Turn a request into bounded implementation steps. |
+| `implementer` | Write code and tests within delegated files in swarm mode. |
+| `reviewer` | Review a diff and test gaps independently, without editing. |
 
-Project overrides user overrides Claude-compat by `name`. User/project files
-also override built-in agents by name.
-
-## Minimal Example
-
-`./.pcb/agents/test-runner.md`:
-
-```markdown
----
-name: test-runner
-description: Run the test suite and surface failures
-allow_tools: [Bash, Read]
-mode: bypass
----
-
-You are a test runner. Your job is to:
-
-1. Detect the project's test command from package.json / Makefile / go.mod.
-2. Run it. Capture stdout/stderr.
-3. If failures exist, summarize the failing tests with file:line and
-   one-line reasons. If everything passes, say "all green".
-
-Be terse. No code suggestions — that is the parent agent's job.
-```
-
-## Frontmatter Fields
-
-| Field | Required | Purpose |
-|---|---|---|
-| `name` | yes | Agent definition name; pass it in the `Agent` tool's optional `name` field. |
-| `description` | yes | Helps the foreground model decide when to spawn this agent. |
-| `allow_tools` | no | Allowed tools. Defaults to all; aliases: `allowed-tools`, `tools`. |
-| `deny_tools` | no | Removes tools or `Tool(pattern)` rules. |
-| `mode` | no | `default`, `explore`, `edit` (`acceptEdits`), or `bypassPermissions`; alias: `permission-mode`. |
-| `model` | no | Defaults to the parent's model. Aliases/bare IDs use its provider; `vendor/model` uses a connected provider or falls back to the parent. |
-| `max-steps` | no | Maximum LLM steps; 0 or unset = unlimited. Alias: `max_steps`. |
-| `max_tool_uses` | no | Successful tool calls allowed in one run — a breadth guard, not a step guard. For builtin agents this is a preset scaled by the request's `complexity` (light halves it, heavy doubles it, medium keeps it; default preset 40, `explorer` 15). A positive value on a user-defined agent overrides the scale. Alias: `max-tool-uses`. |
-| `max_repeated_calls` | no | Consecutive identical tool calls tolerated before the run aborts as no-progress. Defaults to 3. Read-only tools are exempt. Alias: `max-repeated-calls`. |
-| `skills` | no | Skills preloaded into the agent charter. |
-
-A run that hits either breadth guard stops with a partial report rather than an
-empty result: the model's last output travels back to the parent agent alongside
-an error naming which guard fired. Breadth budgets have no "unlimited" setting —
-0 means "use the default" — because an unbounded subagent is the failure they
-exist to prevent.
-
-Canonical keys win when both a canonical key and its alias are present.
-
-## Cross-Provider Models
-
-The `model:` field selects a model for this subagent. `vendor/model` routes to
-a connected provider:
-
-| Agent | `model:` | Why |
-|---|---|---|
-| `planner` | `anthropic/claude-opus-4-7` | strongest reasoning for decomposition |
-| `coder` | `deepseek/deepseek-v4` | cheap, fast bulk implementation |
-| `reviewer` | `anthropic/claude-sonnet-4-6` | independent review on a *different* model |
-
-`model:` accepts:
-
-- `inherit` (or empty) — the parent conversation's model.
-- an alias (`opus` / `sonnet` / `haiku`) or a bare id — served by the parent's
-  provider.
-- `vendor/model` (e.g. `deepseek/deepseek-v4`) — routed to another **connected**
-  provider.
-
-The vendor names the model family, not its hosting platform: Claude on Vertex
-is still `anthropic/…`. If unavailable, Packboy Builder uses the parent's provider and
-model.
-
-### Overriding the model from `/models`
-
-The `/models` overlay has a **Subagents** tab that picks a model from the live
-fetched catalog and saves it to `settings.json` under `subagentModels` — no
-`.md` edit required. The override beats the frontmatter for the named agent,
-and the resolution priority (highest first) is:
-
-1. `Agent` tool call `model` field (per-invocation runtime override)
-2. `settings.json` → `subagentModels["<agent-name>"]`
-3. `AGENT.md` frontmatter `model:`
-4. the parent conversation's model (`inherit`)
-
-In the tab, `Enter` saves the picked model; `i` clears the override (the agent
-inherits the frontmatter or parent again); `←` returns to the agent list. The
-override accepts the same forms as the frontmatter field.
-
-The foreground agent selects an agent by `description` / `when-to-use`; that
-also selects its model.
-
-## Permission Mode
-
-Subagents have no UI, so permission prompts cannot be shown. The mode
-controls what happens when a tool call would normally `ask`:
-
-| Mode | Behavior |
-|---|---|
-| `explore` | Read-only; mutating tools are unavailable. |
-| `default` | Reads allowed; `ask` becomes `deny`, unless allowed by `allow_tools`. |
-| `edit` (= `acceptEdits`) | Edit/Write allowed; other gated tools, such as unrestricted Bash, are denied. |
-| `bypassPermissions` | Allows everything after `deny_tools`; only a root/home-directory removal stays denied (circuit breaker). Use only for trusted agents. |
-
-Subagents cannot spawn subagents. `SendMessage(to="main", ...)` follows the
-normal mode rules.
-
-See [`packages/broker.md`](../packages/2-feature/broker.md)
-for the message queue and [`concepts/permission-model.md`](../concepts/permission-model.md)
-for the full decision pipeline.
-
-## How the Parent Spawns It
-
-The foreground agent calls the `Agent` tool with:
+Only the parent can spawn. `default` and `explore` are read-only. To edit, the parent must be in swarm mode and specify `name: implementer`, `mode: edit`, and `write_paths`. Use explicit workspace-relative files, not globs or directories. New files must have an existing parent directory. Every target of a batch must be delegated. Subagents do not run shell commands or third-party tools; the parent runs tests and builds.
 
 ```json
 {
-  "name": "test-runner",
-  "description": "Run the unit tests for the auth package",
-  "prompt": "Focus on internal/auth/*_test.go and report failures."
+  "name": "implementer",
+  "mode": "edit",
+  "write_paths": ["internal/example/handler.go", "internal/example/handler_test.go"],
+  "description": "Handle empty requests",
+  "prompt": "Update the handler and add a regression test for empty requests. Report the files changed and what the parent should verify."
 }
 ```
 
-Packboy Builder:
+## Migrating older setups
 
-1. Looks up `test-runner` in the subagent registry.
-2. Builds a `core.Agent` with the subagent's charter and tool subset.
-3. Runs it foreground, or as a `task.AgentTask` when `run_in_background` is true.
-4. Returns a tool result (foreground) or completion `<task-notification>`
-   (background).
-
-## Talking to a Running Worker
-
-A background subagent registers with the broker while running:
-
-- **Steer**: `SendMessage(to=<task id>, message)` sends a message that it reads
-  on its next step. Delivery is best-effort.
-- **Report to main**: `SendMessage(to="main", message)` sends an interim note.
-  The final answer returns automatically on completion.
-- **Stop**: `AgentStop` with the task id cancels the run. This optional tool is disabled by default; enable it with `/tool` when the model should manage running workers. Start a new subagent to continue.
-
-## Trying It
-
-1. Save the agent file.
-2. Restart `pcb`.
-3. Ask the foreground model something that should trigger spawning:
-   "use the test-runner agent to check whether tests pass".
-4. Watch the task panel for a background subagent's progress; its final
-   result arrives as a `<task-notification>` in the parent's conversation.
-   A foreground subagent returns its final result directly as the `Agent`
-   tool result.
-
-## Common Pitfalls
-
-- **No prompt argument.** The `Agent` call fails because `prompt` is
-  required.
-- **`allow_tools` too narrow.** Forgot `Bash`? The subagent can't run
-  anything — and a whitelist without `SendMessage` also removes reporting
-  to main.
-- **`bypassPermissions` on a write-class subagent.** Verify carefully
-  — the subagent has no human in the loop.
-- **Same name in several locations.** Priority is project `.pcb` > user
-  `~/.pcb` > project `.claude` > user `~/.claude` > plugins; the
-  higher-priority definition wins.
-
-## See Also
-
-- [`packages/broker.md`](../packages/2-feature/broker.md) —
-  how the main conversation and its subagents message each other.
-- [`packages/subagent.md`](../packages/2-feature/subagent.md) — registry +
-  executor design.
-- [`packages/agent.md`](../packages/2-feature/agent.md) — foreground agent
-  lifecycle.
-- [`concepts/extension-model.md`](../concepts/extension-model.md).
-- [`concepts/permission-model.md`](../concepts/permission-model.md).
+- Replace `researcher` with `explorer`. Replace `worker` with the role that fits; use `reviewer` for independent review and let the parent run tests instead of spawning `tester`.
+- Move reusable domain instructions from custom agent files into skills or delegation briefs. External definitions, including files named after built-in roles, are rejected. Remove plugin agent definitions and the `agents` manifest field before loading the plugin again.
+- `/persona` keeps its existing `system/*.md` files for parent SOUL text. Keep only optional `description` in persona `settings.json`; remove bundled skills and move runtime settings to ordinary PCB settings. Personas containing legacy agent filters, skill settings, runtime overlays, or bundled skills are rejected.

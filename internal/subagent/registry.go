@@ -25,7 +25,11 @@ func NewRegistry() *Registry {
 
 // defaultRegistry is the package-level agent registry.
 // Layer-two initialization replaces it atomically when loading definitions.
-var defaultRegistry = NewRegistry()
+var defaultRegistry = func() *Registry {
+	r := NewRegistry()
+	registerBuiltinAgents(r)
+	return r
+}()
 
 // Register adds an agent configuration to the registry
 func (r *Registry) Register(config *AgentConfig) {

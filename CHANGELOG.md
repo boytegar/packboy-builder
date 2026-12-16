@@ -5,6 +5,39 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [v1.25.0] - 2026-12-16
+
+### Added
+- Subagents are now a fixed catalog of four built-in roles — `explorer`, `planner`, `implementer`, and `reviewer` (`internal/subagent/builtin.go`):
+  - `explorer` and `planner` are read-only; `reviewer` is a new read-only role for independent diff and test-coverage review; `implementer` is the only role allowed to edit, and only in swarm mode.
+  - The Agent tool's `name` parameter is now required and restricted to the four roles (`internal/tool/agent/schema.go`).
+- Scoped writes for swarm edit runs via the new `write_paths` Agent tool parameter (`internal/tool/agent/schema.go`, `internal/subagent/write_scope.go`, `internal/tool/workspace_writer.go`):
+  - `mode: edit` is accepted only for `implementer` in swarm mode and requires `write_paths`: explicit workspace-relative files, no directories, globs, or redundant segments.
+  - Writes are confined with `os.Root` + atomic temp-file rename, so a delegated hard link cannot modify an undelegated file, symlinked paths are rejected, and delegated writes cannot create directories.
+  - Batched `MultiEdit`/`MultiWrite` calls succeed only when every target is delegated; the subagent toolset is reduced to an audited read-only allow-list plus scoped write tools (no `Bash`, `Agent`, MCP, third-party tools, or `CodeGraph reindex` / `LSP restart`).
+- `setting.Initialize` and `setting.InitForApp` now return errors, and invalid settings are surfaced at startup and workspace reload instead of being discarded (`internal/setting/service.go`, `internal/setting/settings.go`, `internal/app/init.go`, `internal/app/run.go`).
+- Legacy global personas whose `settings.json` contains `description`, `permissions`, and `skills` are now discovered and parsed (`internal/persona/persona_test.go`).
+
+### Changed
+- Removed markdown-defined subagents and all external agent discovery (`internal/subagent/loader.go`, `internal/subagent/builtin.go`):
+  - `researcher`, `worker`, and `tester` are gone; the `Agent` tool rejects unknown role names with migration guidance (`researcher` → `explorer`, `worker` → `explorer`/`implementer`, `tester` → parent runs tests / use `reviewer`) (`internal/tool/agent.go`).
+  - Files found in `.pcb/agents/`, `~/.pcb/agents/`, `.claude/agents/`, and `~/.claude/agents/` are logged and skipped rather than loaded; live reload of agent files was removed (`internal/app/model_workspace.go`).
+  - Nested subagent spawning is rejected at both the tool and executor layers (`internal/tool/agent/agent.go`, `internal/subagent/executor_run.go`).
+- Plugins and settings that define agent contributions are now rejected as a whole (`internal/plugin/loader.go`, `internal/setting/loader.go`):
+  - A plugin with an `agents` manifest field or `agents/*.md` files fails to load and validate with a message pointing to built-in roles; plugin manifests with malformed JSON or unreadable manifest files also fail instead of being silently inferred.
+  - Settings files containing an `agents` or `subagents` key are rejected when loading.
+- Swarm persona overlay is now a concise delegation contract (fixed roles, `write_paths`, one writer per file, parent runs tests) instead of the detailed role playbook (`internal/app/agent.go`).
+- `pcb agent run` now requires a valid built-in `--name` and initializes settings before the agent registry (`cmd/pcb/agent.go`, `internal/app/run_agent.go`).
+- `/persona list` (and `/identity list`) now opens the persona picker alongside bare `/persona` (`internal/app/input/slash_command.go`, `internal/command/registry.go`).
+- Switching personas validates the persona name before persisting the change (`internal/app/model_actions.go`).
+- Git tool read commands now run with `--no-optional-locks -c core.fsmonitor=false`, and `diff`/`show` pass `--no-ext-diff --no-textconv` so repository hooks and external diff drivers cannot execute (`internal/tool/git/git.go`).
+- Filesystem write/edit/multi tools now route mutations through a context workspace writer, allowing scoped subagents to use the same code path as the parent (`internal/tool/fs/*.go`).
+- Documentation updated for built-in roles, scoped swarm edits, and plugins without agents (`docs/guides/*`, `docs/packages/2-feature/*`, `cmd/pcb/plugin.go`).
+
+### Test Coverage
+- Fixed-role policy, write-scope path validation, mixed-batch rejection, hard-link protection, read-only boundary, and nested-spawn rejection in `internal/subagent/write_scope_test.go`.
+- Settings rejection of external agent definitions in `internal/setting/loader_agent_test.go`; plugin rejection in `internal/plugin/plugin_test.go` and `tests/integration/plugin/plugin_test.go`; unknown-role migration errors in `tests/integration/agent/agent_test.go`; picker behaviour for `/persona list` in `internal/app/input/persona_command_test.go`.
+
 ## [v1.24.0] - 2026-12-14
 
 ### Added

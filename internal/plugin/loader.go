@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -47,6 +48,9 @@ func LoadPlugin(path string, scope Scope, source string) (*Plugin, error) {
 	// Try to load manifest
 	manifest, err := loadManifest(absPath)
 	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
 		// If no manifest, try to infer plugin name from directory
 		plugin.Manifest = Manifest{
 			Name: filepath.Base(absPath),
@@ -55,10 +59,19 @@ func LoadPlugin(path string, scope Scope, source string) (*Plugin, error) {
 		plugin.Manifest = *manifest
 	}
 
-	// Resolve all components
+	if err := rejectAgentDefinitions(&plugin.Manifest, absPath); err != nil {
+		return nil, err
+	}
 	plugin.Components = resolveComponents(&plugin.Manifest, absPath)
 
 	return plugin, nil
+}
+
+func rejectAgentDefinitions(manifest *Manifest, path string) error {
+	if manifest.Agents != nil || len(ResolveAgents(manifest, path)) > 0 {
+		return fmt.Errorf("plugin %s defines unsupported subagents: remove the agents manifest field and agent files; use a built-in role with a skill or task brief", path)
+	}
+	return nil
 }
 
 // loadManifest loads the plugin manifest from .pcb-plugin or .claude-plugin
@@ -67,8 +80,20 @@ func loadManifest(pluginPath string) (*Manifest, error) {
 	for _, metaDir := range []string{SanPluginDir, ClaudePluginDir} {
 		path := filepath.Join(pluginPath, metaDir, ManifestFile)
 		data, err := os.ReadFile(path)
-		if err != nil {
+		if os.IsNotExist(err) {
 			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(data, &fields); err != nil {
+			return nil, fmt.Errorf("invalid manifest %s: %w", path, err)
+		}
+		for key := range fields {
+			if strings.EqualFold(key, "agents") {
+				return nil, fmt.Errorf("plugin manifest %s defines unsupported subagents: remove the agents field and use a built-in role", path)
+			}
 		}
 		var manifest Manifest
 		if err := json.Unmarshal(data, &manifest); err != nil {
@@ -77,7 +102,7 @@ func loadManifest(pluginPath string) (*Manifest, error) {
 		return &manifest, nil
 	}
 
-	return nil, fmt.Errorf("no plugin manifest found in %s", pluginPath)
+	return nil, fmt.Errorf("no plugin manifest found in %s: %w", pluginPath, os.ErrNotExist)
 }
 
 // resolveComponents resolves all component paths for a plugin.
@@ -242,7 +267,7 @@ func ValidatePlugin(path string) error {
 		return fmt.Errorf("invalid version format: %s (expected semver)", manifest.Version)
 	}
 
-	return nil
+	return rejectAgentDefinitions(manifest, absPath)
 }
 
 // isValidSemver performs basic semver validation.

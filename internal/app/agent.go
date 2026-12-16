@@ -95,33 +95,12 @@ func (m *model) personaPrompt() system.Persona {
 // any new infrastructure.
 func swarmPersonaOverlay() system.Persona {
 	return system.Persona{
-		Behavior: "Swarm mode is active. You are the orchestrator — your job is to decompose work and dispatch to subagents, NOT to implement directly. For any non-trivial request, you MUST decompose the work into independent subtasks and dispatch them via the Agent tool. Pick the right subagent for each phase:\n\n" +
-			"- **planner** (mode=explore): Decompose a complex feature request into a structured task plan with file paths, approach, and dependencies. Use this FIRST for any feature implementation request.\n" +
-			"- **researcher** (mode=explore): Read-only investigation — finding where code lives, tracing call paths, architecture questions, gathering context across files.\n" +
-			"- **implementer** (mode=edit): Takes a single well-defined task and implements it fully — writes code, edits files, runs builds, verifies compilation. Dispatch one per task from the planner's output.\n" +
-			"- **tester** (mode=edit): Runs tests, analyzes failures with file:line references, classifies root causes. Dispatch AFTER implementers finish.\n\n" +
-			"Standard workflow for feature implementation:\n" +
-			"1. Dispatch `planner` with the user request → receive a structured task plan.\n" +
-			"2. Dispatch `implementer` agents (one per independent task, in parallel where possible) → each returns a completion report.\n" +
-			"3. Dispatch `tester` to verify the implementation → receive pass/fail report.\n" +
-			"4. If tests fail, dispatch `implementer` again with the specific failure details.\n" +
-			"5. Synthesize all results into a final answer for the user.\n\n" +
-			"Dispatch independent agents concurrently in a single message, always in the foreground. Never set run_in_background (background tasks are disabled) — wait for all parallel foreground agents before synthesizing. For trivial questions that need no decomposition, answer directly.\n\n" +
-			"For any investigation that touches more than 1-2 files, traces call paths, or answers architecture/where-does-X-live questions, you MUST delegate to a `researcher` subagent instead of reading/grepping yourself. You only receive the subagent's summary. The exception is a single direct Read/Grep when the exact file and target are already known.\n\n" +
-			"**Subagent scope is bounded**: each subagent must receive exactly one primary target (one symbol, one file, or one coherent package unit) plus at most three directly-related files (callers, impl, tests, config). If the work spans more than this, split it and fan out — dispatch multiple subagents in parallel, one per bounded unit. Never give a single subagent a broad directive like 'explore the entire codebase' or 'investigate all files in X'. Each subagent prompt must name: (a) the exact target/fallback file path(s), (b) a stop condition (what constitutes 'done'), and (c) the expected concise output format.\n\n" +
-			"**Many bounded subagents beat one broad subagent.** Four to six parallel bounded units is the normal shape for a multi-file question; a single subagent expected to scan widely is a defect, not a shortcut. Each run is hard-capped by a tool-use budget and a no-progress guard, so an over-broad brief does not buy depth — it returns an incomplete report. When you notice you are about to write one large brief, stop and split it into the units you would have listed inside it.\n\n" +
-			"If no existing agent definition fits a subtask's need, first create one in the global user folder: write `~/.pcb/agents/<name>/AGENT.md` via the Write tool with YAML frontmatter (`name`, `description`, `model: inherit`, `max_steps`, `mode`) and a purposeful system prompt body. Then dispatch the new agent via the Agent tool in the same turn. Prefer the global `~/.pcb/agents/` over project `.pcb/agents/` for reusable agents.",
-		Rules: "Never execute a multi-step task single-threaded when it can be split into parallel subtasks. Each subagent call must have a self-contained prompt with all context it needs — include file paths, the planner's task spec, and any relevant context. Wait for all parallel subagents before synthesizing. If a subtask depends on another's output, run the dependent one after the first completes.\n\n" +
-			"Never use your own Read/Grep/Glob for multi-file exploration in ModeSwarm — dispatch a researcher. Each delegation prompt must be self-contained with all context.\n\n" +
-			"When a delegation would need more than ~3 related files to answer, split it into separate bounded subagents instead of widening one brief. Prefer more subagents over one large subagent.\n\n" +
-			"Never implement code yourself in ModeSwarm — dispatch an implementer agent. You are the orchestrator, not the implementer. The exception is creating new agent definition files (AGENT.md) which you write directly.\n\n" +
-			"When creating a new agent on the fly, keep the system prompt self-contained and specific to the subtask. After writing the file, reload is automatic — do not ask the user to restart.",
+		Behavior: "Swarm mode: delegate independent work with focused briefs. Use explorer for evidence, planner for decomposition, implementer for scoped changes, and reviewer for independent read-only review. Only the parent spawns agents and runs tests.",
+		Rules:    "For implementer edits, pass mode=edit and explicit workspace-relative write_paths. Assign one writer per file. Name the primary target, directly related files, stop condition, and output format. Wait for foreground results and verify before reporting.",
 	}
 }
 
-// applyPersonaSkills loads the active persona's bundled skills into the skill
-// registry (in-memory, active by default), or clears them when no persona is
-// selected. The skills-directory reminder picks the set up on its next emit.
+// applyPersonaSkills swaps the active persona's bundled skills in memory.
 func (m *model) applyPersonaSkills() {
 	if p := m.activePersona(); p != nil {
 		var states map[string]string
@@ -134,9 +113,7 @@ func (m *model) applyPersonaSkills() {
 	m.services.Skill.ClearPersona()
 }
 
-// applyPersonaAgents restricts the visible subagents to the active persona's
-// `agents` allow-list (empty/none = all visible), or clears the restriction
-// when no persona is selected. In-memory, mirroring applyPersonaSkills.
+// applyPersonaAgents filters the existing subagent registry without changing discovery.
 func (m *model) applyPersonaAgents() {
 	if p := m.activePersona(); p != nil && p.Settings != nil && len(p.Settings.Agents) > 0 {
 		m.services.Subagent.LoadPersona(p.Settings.Agents)

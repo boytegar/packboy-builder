@@ -134,7 +134,23 @@ You are a test agent.
 		t.Fatal(err)
 	}
 
-	// Load the plugin
+	if p, err := LoadPlugin(tmpDir, ScopeUser, "test-plugin@test"); err == nil || p != nil {
+		t.Fatalf("plugin with an agent must be rejected: %v, %v", p, err)
+	}
+	if err := os.Remove(filepath.Join(agentsDir, "test-agent.md")); err != nil {
+		t.Fatal(err)
+	}
+	manifestPath := filepath.Join(pluginMetaDir, "plugin.json")
+	if err := os.WriteFile(manifestPath, []byte(`{"name":"test-plugin","agents":null}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := LoadPlugin(tmpDir, ScopeUser, "test-plugin@test"); err == nil || p != nil {
+		t.Fatalf("plugin with agents manifest field must be rejected: %v, %v", p, err)
+	}
+	if err := os.WriteFile(manifestPath, manifestJSON, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Load the valid plugin
 	plugin, err := LoadPlugin(tmpDir, ScopeUser, "test-plugin@test")
 	if err != nil {
 		t.Fatalf("LoadPlugin() error = %v", err)
@@ -160,8 +176,8 @@ You are a test agent.
 	if len(plugin.Components.Skills) != 1 {
 		t.Errorf("Plugin skills count = %d, want 1", len(plugin.Components.Skills))
 	}
-	if len(plugin.Components.Agents) != 1 {
-		t.Errorf("Plugin agents count = %d, want 1", len(plugin.Components.Agents))
+	if len(plugin.Components.Agents) != 0 {
+		t.Errorf("Plugin agents count = %d, want 0", len(plugin.Components.Agents))
 	}
 }
 

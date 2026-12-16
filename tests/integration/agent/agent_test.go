@@ -33,6 +33,7 @@ func TestAgent_GeneralExploreMode(t *testing.T) {
 
 	executor := subagent.NewExecutor(mp, t.TempDir(), "fake-model", nil)
 	result, err := executor.Run(context.Background(), tool.AgentExecRequest{
+		Agent:       "explorer",
 		Mode:        "explore",
 		Prompt:      "Find all Go files",
 		Description: "explore codebase",
@@ -44,31 +45,19 @@ func TestAgent_GeneralExploreMode(t *testing.T) {
 	if !result.Success {
 		t.Errorf("expected success, got error: %s", result.Error)
 	}
-	if result.AgentName != "" {
-		t.Errorf("expected unnamed agent, got %q", result.AgentName)
+	if result.AgentName != "explorer" {
+		t.Errorf("expected explorer, got %q", result.AgentName)
 	}
 	if result.Content != "Explored the codebase" {
 		t.Errorf("unexpected content: %q", result.Content)
 	}
 }
 
-func TestAgent_UnknownNameUsesDefaultTemplate(t *testing.T) {
-	mp := &testutil.MockProvider{
-		Responses: []llm.CompletionResponse{
-			{Content: "completed with default template", StopReason: "end_turn"},
-		},
-	}
-	executor := subagent.NewExecutor(mp, t.TempDir(), "fake-model", nil)
-
-	result, err := executor.Run(context.Background(), tool.AgentExecRequest{
-		Agent:  "NonExistent",
-		Prompt: "do something",
-	})
-	if err != nil {
-		t.Fatalf("unknown display name should use the default template: %v", err)
-	}
-	if !result.Success || result.AgentName != "NonExistent" {
-		t.Fatalf("unexpected result: %#v", result)
+func TestAgent_UnknownNameRejected(t *testing.T) {
+	executor := subagent.NewExecutor(nil, t.TempDir(), "fake-model", nil)
+	result, err := executor.Run(context.Background(), tool.AgentExecRequest{Agent: "researcher", Prompt: "Investigate"})
+	if result != nil || err == nil || !strings.Contains(err.Error(), "use explorer") {
+		t.Fatalf("expected migration error, got %+v, %v", result, err)
 	}
 }
 
@@ -88,6 +77,7 @@ func TestAgent_MaxStepsRespected(t *testing.T) {
 		t.TempDir(), "fake-model", nil,
 	)
 	result, err := executor.Run(context.Background(), tool.AgentExecRequest{
+		Agent:    "explorer",
 		Prompt:   "keep going",
 		MaxSteps: 5,
 	})
@@ -130,6 +120,7 @@ func TestAgent_ModelResolution(t *testing.T) {
 			}
 
 			_, err := executor.Run(context.Background(), tool.AgentExecRequest{
+				Agent:  "explorer",
 				Prompt: "test",
 				Model:  tt.reqModel,
 			})
@@ -192,6 +183,7 @@ func TestAgent_ExploreMode_BlocksWrites(t *testing.T) {
 
 	executor := subagent.NewExecutor(mp, t.TempDir(), "fake-model", nil)
 	result, err := executor.Run(context.Background(), tool.AgentExecRequest{
+		Agent:  "explorer",
 		Mode:   "explore",
 		Prompt: "try to write a file",
 	})
@@ -254,6 +246,7 @@ func TestAgent_SubagentHooks_Fire(t *testing.T) {
 
 	executor := subagent.NewExecutor(mp, tmpDir, "fake-model", engine)
 	_, err := executor.Run(context.Background(), tool.AgentExecRequest{
+		Agent:  "explorer",
 		Prompt: "test hooks",
 	})
 	if err != nil {
@@ -293,6 +286,7 @@ func TestAgent_BackgroundExecution(t *testing.T) {
 
 	executor := subagent.NewExecutor(mp, t.TempDir(), "fake-model", nil)
 	agentTask, err := executor.RunBackground(tool.AgentExecRequest{
+		Agent:       "explorer",
 		Prompt:      "background task",
 		Description: "bg test",
 	})
@@ -343,6 +337,7 @@ func TestAgent_OnActivityReceivesToolUpdates(t *testing.T) {
 	executor := subagent.NewExecutor(mp, tmpDir, "fake-model", nil)
 	var activity []string
 	result, err := executor.Run(context.Background(), tool.AgentExecRequest{
+		Agent:  "explorer",
 		Mode:   "explore",
 		Prompt: "inspect the readme",
 		OnActivity: func(msg string) {

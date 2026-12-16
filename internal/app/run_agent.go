@@ -18,7 +18,7 @@ import (
 
 // AgentRunOptions configures a one-shot headless agent run.
 type AgentRunOptions struct {
-	Name     string // optional agent name
+	Name     string // required built-in role
 	Prompt   string // task prompt (required)
 	Model    string // model override; empty uses the connected provider's model
 	MaxSteps int    // maximum LLM inference steps
@@ -28,6 +28,17 @@ type AgentRunOptions struct {
 func RunAgent(opts AgentRunOptions) error {
 	if opts.Prompt == "" {
 		return fmt.Errorf("--prompt is required")
+	}
+
+	cwd, _ := os.Getwd()
+	if _, err := setting.LoadForCwd(cwd); err != nil {
+		return err
+	}
+	if err := subagent.Initialize(subagent.Options{CWD: cwd}); err != nil {
+		return fmt.Errorf("failed to initialize agent registry: %w", err)
+	}
+	if _, ok := subagent.Default().ResolveEnabledAgent(opts.Name); !ok {
+		return fmt.Errorf("%s", tool.AgentRoleError(opts.Name))
 	}
 
 	// Graceful shutdown: SIGINT/SIGTERM cancels the run's context.
@@ -47,18 +58,6 @@ func RunAgent(opts AgentRunOptions) error {
 	}
 	if opts.Model != "" {
 		modelID = opts.Model
-	}
-
-	cwd, _ := os.Getwd()
-
-	// Initialize agent registry — loads built-ins and any user/project AGENT.md.
-	if err := subagent.Initialize(subagent.Options{CWD: cwd}); err != nil {
-		return fmt.Errorf("failed to initialize agent registry: %w", err)
-	}
-	if opts.Name != "" {
-		if _, ok := subagent.Default().Get(opts.Name); !ok {
-			return fmt.Errorf("unknown agent: %s", opts.Name)
-		}
 	}
 
 	setVisionAnalyzer(

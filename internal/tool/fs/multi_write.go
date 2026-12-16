@@ -99,7 +99,7 @@ func (t *MultiWriteTool) PreparePermission(_ context.Context, params map[string]
 	return &perm.PermissionRequest{ID: tool.GenerateRequestID(), ToolName: t.Name(), FilePath: files[0].path, Description: fmt.Sprintf("Write %d file(s)", len(files)), DiffMeta: &perm.DiffMetadata{UnifiedDiff: diff.String()}}, nil
 }
 
-func (t *MultiWriteTool) ExecuteApproved(_ context.Context, params map[string]any, cwd string) toolresult.ToolResult {
+func (t *MultiWriteTool) ExecuteApproved(ctx context.Context, params map[string]any, cwd string) toolresult.ToolResult {
 	start := time.Now()
 	files, err := t.validate(params, cwd)
 	if err != nil {
@@ -107,11 +107,11 @@ func (t *MultiWriteTool) ExecuteApproved(_ context.Context, params map[string]an
 	}
 	written := make([]int, 0, len(files))
 	for i, f := range files {
-		if err := os.MkdirAll(filepath.Dir(f.path), 0o755); err != nil {
-			return rollbackMultiWrite(t, files, written, fmt.Errorf("create directory for %s: %w", f.path, err), start)
+		if err := ensureToolParent(ctx, f.path); err != nil {
+			return rollbackMultiWrite(ctx, t, files, written, fmt.Errorf("create directory for %s: %w", f.path, err), start)
 		}
-		if err := os.WriteFile(f.path, []byte(f.content), f.mode); err != nil {
-			return rollbackMultiWrite(t, files, written, fmt.Errorf("write %s: %w", f.path, err), start)
+		if err := writeToolFile(ctx, f.path, []byte(f.content), f.mode); err != nil {
+			return rollbackMultiWrite(ctx, t, files, written, fmt.Errorf("write %s: %w", f.path, err), start)
 		}
 		written = append(written, i)
 		recordFileWritten(f.path)
@@ -135,16 +135,16 @@ func (t *MultiWriteTool) ExecuteApproved(_ context.Context, params map[string]an
 	return toolresult.ToolResult{Success: true, Output: out.String(), Details: details, HookResponse: map[string]any{"files": hooks}, Metadata: toolresult.ResultMetadata{Title: t.Name(), Icon: t.Icon(), Duration: time.Since(start)}}
 }
 
-func rollbackMultiWrite(t *MultiWriteTool, files []writeSnapshot, written []int, cause error, start time.Time) toolresult.ToolResult {
+func rollbackMultiWrite(ctx context.Context, t *MultiWriteTool, files []writeSnapshot, written []int, cause error, start time.Time) toolresult.ToolResult {
 	var report strings.Builder
 	fmt.Fprintf(&report, "%v\n", cause)
 	for j := len(written) - 1; j >= 0; j-- {
 		f := files[written[j]]
 		var err error
 		if f.isNew {
-			err = os.Remove(f.path)
+			err = removeToolFile(ctx, f.path)
 		} else {
-			err = os.WriteFile(f.path, []byte(f.original), f.mode)
+			err = writeToolFile(ctx, f.path, []byte(f.original), f.mode)
 		}
 		if err != nil {
 			fmt.Fprintf(&report, "rollback %s failed: %v\n", f.path, err)

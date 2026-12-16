@@ -230,31 +230,13 @@ func TestAgentToolDefaultModeBlocksEditMode(t *testing.T) {
 	}
 }
 
-func TestAgentToolDefaultModeBlocksWriteCapableAgent(t *testing.T) {
+func TestAgentToolDefaultModeAllowsReadOnlyImplementer(t *testing.T) {
 	executor := &recordingExecutor{configOK: true, canSpawnWrite: false, permMode: "acceptEdits", allowWrite: true}
 	agentTool := NewAgentTool()
 	agentTool.SetExecutor(executor)
-
-	params := map[string]any{
-		"name":        "implementer",
-		"description": "Implement feature",
-		"prompt":      "Write the code",
-	}
-
-	_, err := agentTool.PreparePermission(context.Background(), params, ".")
-	if err == nil {
-		t.Fatal("PreparePermission() should fail for write-capable agent in default mode")
-	}
-	if err.Error() != tool.ErrDefaultModeExploreOnly {
-		t.Fatalf("PreparePermission() error = %q, want %q", err.Error(), tool.ErrDefaultModeExploreOnly)
-	}
-
-	res := agentTool.Execute(context.Background(), params, ".")
-	if res.Success {
-		t.Fatal("Execute() should fail for write-capable agent in default mode")
-	}
-	if res.Error != tool.ErrDefaultModeExploreOnly {
-		t.Fatalf("Execute() error = %q, want %q", res.Error, tool.ErrDefaultModeExploreOnly)
+	params := map[string]any{"name": "implementer", "prompt": "Inspect code"}
+	if _, err := agentTool.PreparePermission(context.Background(), params, "."); err != nil {
+		t.Fatal(err)
 	}
 }
 

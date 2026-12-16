@@ -19,9 +19,13 @@ type Options struct {
 }
 
 // Initialize loads settings for cwd and installs the package-level *Settings.
-func Initialize(opts Options) {
-	d := InitForApp(opts.CWD)
+func Initialize(opts Options) error {
+	d, err := InitForApp(opts.CWD)
+	if err != nil {
+		return err
+	}
 	defaultSettings = &Settings{data: d}
+	return nil
 }
 
 // Default returns the package-level *Settings.

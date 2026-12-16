@@ -64,8 +64,8 @@ func TestPluginComponents(t *testing.T) {
 	}
 
 	// Check agents
-	if len(p.Components.Agents) != 1 {
-		t.Errorf("Agents count = %d, want 1", len(p.Components.Agents))
+	if len(p.Components.Agents) != 0 {
+		t.Errorf("Agents count = %d, want 0", len(p.Components.Agents))
 	}
 
 	// Check commands
@@ -315,39 +315,22 @@ func TestMarketplaceManager(t *testing.T) {
 	}
 }
 
-func TestPluginAgentPaths(t *testing.T) {
-	if testPluginDir == "" {
-		t.Skip("Test plugin directory not found")
+func TestPluginAgentDefinitionsRejectEntirePlugin(t *testing.T) {
+	root := t.TempDir()
+	if err := os.CopyFS(root, os.DirFS(testPluginDir)); err != nil {
+		t.Fatal(err)
 	}
-
-	// Create a fresh registry
-	registry := plugin.NewRegistry()
-	ctx := context.Background()
-
-	// Load plugin
-	err := registry.LoadFromPath(ctx, testPluginDir)
-	if err != nil {
-		t.Fatalf("LoadFromPath() error = %v", err)
+	if err := os.MkdirAll(filepath.Join(root, "agents"), 0o755); err != nil {
+		t.Fatal(err)
 	}
-
-	// Get enabled plugins
-	enabled := registry.GetEnabled()
-	if len(enabled) != 1 {
-		t.Fatalf("Expected 1 enabled plugin, got %d", len(enabled))
+	if err := os.Rename(filepath.Join(root, "legacy-agent.md"), filepath.Join(root, "agents", "test-agent.md")); err != nil {
+		t.Fatal(err)
 	}
-
-	// Check that agent paths are resolved
-	p := enabled[0]
-	if len(p.Components.Agents) != 1 {
-		t.Errorf("Expected 1 agent path, got %d", len(p.Components.Agents))
+	r := plugin.NewRegistry()
+	if err := r.LoadFromPath(context.Background(), root); err == nil || r.Count() != 0 {
+		t.Fatalf("invalid plugin must not activate: count=%d, err=%v", r.Count(), err)
 	}
-
-	// Verify the agent file exists
-	if len(p.Components.Agents) > 0 {
-		agentPath := p.Components.Agents[0]
-		if _, err := os.Stat(agentPath); os.IsNotExist(err) {
-			t.Errorf("Agent file does not exist: %s", agentPath)
-		}
-		t.Logf("Agent path: %s", agentPath)
+	if err := r.LoadFromPath(context.Background(), testPluginDir); err != nil || r.Count() != 1 {
+		t.Fatalf("valid plugin must still load: count=%d, err=%v", r.Count(), err)
 	}
 }

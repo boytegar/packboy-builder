@@ -2,6 +2,7 @@ package tool
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"time"
 
@@ -86,6 +87,20 @@ func IsWriteSubagent(mode string, config AgentConfigInfo) bool {
 	return false
 }
 
+// AgentRoleError describes the fixed catalog and migration options.
+func AgentRoleError(name string) string {
+	message := "invalid or disabled subagent role " + strconv.Quote(name) + "; name must be implementer, planner, explorer, or reviewer"
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "researcher":
+		return message + "; use explorer"
+	case "worker":
+		return message + "; use explorer for research or implementer for scoped edits"
+	case "tester":
+		return message + "; parent runs tests; use reviewer for independent review"
+	}
+	return message
+}
+
 // ActivityFunc is called when the agent reports activity.
 type ActivityFunc func(msg string)
 
@@ -102,6 +117,7 @@ type AgentExecRequest struct {
 	Background          bool
 	Model               string
 	MaxSteps            int
+	WritePaths          []string // explicit workspace-relative files for swarm edit runs
 	Mode                string
 	Complexity          string // light / medium / heavy; overrides agent default
 	// TaskID is the background-task id of this run; the executor registers it

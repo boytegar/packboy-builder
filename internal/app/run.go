@@ -22,6 +22,9 @@ import (
 
 // Run routes to either print mode or interactive TUI.
 func Run(opts setting.RunOptions) error {
+	if _, err := setting.Load(); err != nil {
+		return err
+	}
 	if opts.Persona != "" {
 		if err := validatePersona(opts.Persona); err != nil {
 			return err

@@ -57,7 +57,6 @@ func (m *model) applyFileWriteSideEffects(filePath, toolName string) {
 	}
 	m.fireFileChanged(filePath, toolName)
 	m.reloadPersonasIfChanged(filePath)
-	m.reloadAgentsIfChanged(filePath)
 	if m.env.FileCache != nil {
 		m.env.FileCache.Touch(filePath)
 	}

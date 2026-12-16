@@ -77,7 +77,7 @@ func TestAgentSchemaExplainsNameResolution(t *testing.T) {
 	if !ok {
 		t.Fatal("Agent schema should expose name")
 	}
-	want := "Choose an available agent, or name a new general-purpose agent for this task. New names are for display only."
+	want := "Required built-in role: implementer, planner, explorer, or reviewer."
 	if description := name["description"]; description != want {
 		t.Fatalf("name description = %q, want %q", description, want)
 	}

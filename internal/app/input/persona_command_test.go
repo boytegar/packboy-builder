@@ -46,16 +46,24 @@ func TestHandlePersonaCommand_Unavailable(t *testing.T) {
 
 func TestHandlePersonaCommand_OpensPicker(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	m := &Model{Persona: NewPersonaSelector(persona.NewRegistry(""), nil)}
-	c := NewSlashCommandController(SlashCommandEnv{Input: m, Width: 80, Height: 24})
-	out, _, err := c.handlePersonaCommand(context.Background(), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if out != "" {
-		t.Errorf("bare /persona opens the picker, no text; got %q", out)
-	}
-	if !m.Persona.IsActive() {
-		t.Error("bare /persona should activate the persona selector")
+	for _, input := range []string{"/persona", "/persona list", "/identity list"} {
+		t.Run(input[1:], func(t *testing.T) {
+			m := &Model{Persona: NewPersonaSelector(persona.NewRegistry(""), nil)}
+			c := NewSlashCommandController(SlashCommandEnv{
+				Input: m, Width: 80, Height: 24,
+				SetActivePersona: func(name string) error {
+					t.Fatalf("picker command attempted direct switch to %q", name)
+					return nil
+				},
+			})
+			out, _, handled := c.Execute(context.Background(), input)
+			if !handled || out != "" || !m.Persona.IsActive() {
+				t.Fatalf("picker not opened: handled=%v, output=%q", handled, out)
+			}
+			selectPersona := m.Persona.Select()
+			if selectPersona == nil || selectPersona() != (personaSelectedMsg{Name: persona.DefaultName}) {
+				t.Fatal("default persona is not selectable")
+			}
+		})
 	}
 }

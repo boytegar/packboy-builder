@@ -43,13 +43,20 @@ func (s *stubSubagentSessionStore) SaveSubagentConversation(parentSessionID, tit
 	return "agent-1", "/tmp/transcripts/agent-1.jsonl", nil
 }
 
+func builtinTestExecutor() *Executor {
+	r := NewRegistry()
+	registerBuiltinAgents(r)
+	return &Executor{parentModelID: "parent-model", registry: r}
+}
+
 func TestPrepareRunConfigRespectsOverrides(t *testing.T) {
-	executor := &Executor{parentModelID: "parent-model"}
+	executor := builtinTestExecutor()
 
 	rc, err := executor.prepareRunConfig(context.Background(), tool.AgentExecRequest{
+		Agent:    "explorer",
 		Model:    "override-model",
 		MaxSteps: 700,
-		Mode:     "edit",
+		Mode:     "explore",
 	})
 	if err != nil {
 		t.Fatalf("prepareRunConfig() error: %v", err)
@@ -73,12 +80,11 @@ func TestPrepareRunConfigRespectsOverrides(t *testing.T) {
 }
 
 func TestPrepareRunConfigDefaultWriteToggleDoesNotElevateDefaultMode(t *testing.T) {
-	executor := &Executor{parentModelID: "parent-model"}
-	executor.registry = Default()
-	executor.registry.SetWriteEnabled("worker", true, true)
+	executor := builtinTestExecutor()
+	executor.registry.SetWriteEnabled("implementer", true, true)
 
 	rc, err := executor.prepareRunConfig(context.Background(), tool.AgentExecRequest{
-		Agent: "worker",
+		Agent: "implementer",
 		Mode:  "",
 	})
 	if err != nil {
@@ -91,15 +97,11 @@ func TestPrepareRunConfigDefaultWriteToggleDoesNotElevateDefaultMode(t *testing.
 }
 
 func TestPrepareRunConfigHonorsParentExploreOnly(t *testing.T) {
-	executor := &Executor{
-		parentModelID:              "parent-model",
-		parentPermissionModeGetter: func() PermissionMode { return PermissionExplore },
-	}
-	executor.registry = Default()
-	executor.registry.SetWriteEnabled("worker", true, true)
+	executor := builtinTestExecutor()
+	executor.SetParentPermissionMode(func() PermissionMode { return PermissionExplore })
 
 	rc, err := executor.prepareRunConfig(context.Background(), tool.AgentExecRequest{
-		Agent: "worker",
+		Agent: "implementer",
 		Mode:  "",
 	})
 	if err != nil {
@@ -112,9 +114,10 @@ func TestPrepareRunConfigHonorsParentExploreOnly(t *testing.T) {
 }
 
 func TestPrepareRunConfigHonorsLowerMaxSteps(t *testing.T) {
-	executor := &Executor{parentModelID: "parent-model"}
+	executor := builtinTestExecutor()
 
 	rc, err := executor.prepareRunConfig(context.Background(), tool.AgentExecRequest{
+		Agent:    "explorer",
 		MaxSteps: 20,
 	})
 	if err != nil {
@@ -127,9 +130,9 @@ func TestPrepareRunConfigHonorsLowerMaxSteps(t *testing.T) {
 }
 
 func TestPrepareRunConfigDefaultsToUnlimited(t *testing.T) {
-	executor := &Executor{parentModelID: "parent-model"}
+	executor := builtinTestExecutor()
 
-	rc, err := executor.prepareRunConfig(context.Background(), tool.AgentExecRequest{})
+	rc, err := executor.prepareRunConfig(context.Background(), tool.AgentExecRequest{Agent: "explorer"})
 	if err != nil {
 		t.Fatalf("prepareRunConfig() error: %v", err)
 	}
@@ -139,9 +142,9 @@ func TestPrepareRunConfigDefaultsToUnlimited(t *testing.T) {
 }
 
 func TestPrepareRunConfigAppliesDefaultBreadthBudgets(t *testing.T) {
-	executor := &Executor{parentModelID: "parent-model"}
+	executor := builtinTestExecutor()
 
-	rc, err := executor.prepareRunConfig(context.Background(), tool.AgentExecRequest{})
+	rc, err := executor.prepareRunConfig(context.Background(), tool.AgentExecRequest{Agent: "reviewer"})
 	if err != nil {
 		t.Fatalf("prepareRunConfig() error: %v", err)
 	}
@@ -181,13 +184,12 @@ func TestPrepareRunConfigScalesToolBudgetWithComplexity(t *testing.T) {
 		agent, complexity string
 		want              int
 	}{
-		{"", "light", 20},
-		{"", "medium", 40},
-		{"", "heavy", 80},
+		{"reviewer", "light", 20},
+		{"reviewer", "medium", 40},
+		{"reviewer", "heavy", 80},
 		{"explorer", "", 15},
 		{"explorer", "heavy", 80},
-		{"worker", "heavy", 120},
-		{"custom-budget", "heavy", 7},
+		{"implementer", "heavy", 120},
 	} {
 		t.Run(tc.agent+"/"+tc.complexity, func(t *testing.T) {
 			rc, err := executor.prepareRunConfig(context.Background(), tool.AgentExecRequest{
@@ -251,9 +253,9 @@ func TestInterpretStopReasonExplainsBreadthStops(t *testing.T) {
 }
 
 func TestPrepareRunConfigClampsExplicitFloor(t *testing.T) {
-	executor := &Executor{parentModelID: "parent-model"}
+	executor := builtinTestExecutor()
 
-	rc, err := executor.prepareRunConfig(context.Background(), tool.AgentExecRequest{MaxSteps: 3})
+	rc, err := executor.prepareRunConfig(context.Background(), tool.AgentExecRequest{Agent: "explorer", MaxSteps: 3})
 	if err != nil {
 		t.Fatalf("prepareRunConfig() error: %v", err)
 	}
@@ -998,37 +1000,15 @@ func TestNormalizePermissionModeDefaultsEmpty(t *testing.T) {
 	}
 }
 
-func TestResolveAgentConfigUsesUnnamedAndNamedDefinitions(t *testing.T) {
-	old := Default()
-	SetDefaultRegistry(NewRegistry())
-	t.Cleanup(func() { SetDefaultRegistry(old) })
-
-	named := &AgentConfig{Name: "reviewer", Description: "Reviews changes", MaxSteps: 700}
-	literalSubagent := &AgentConfig{Name: "subagent", Description: "User-defined subagent"}
-	Default().Register(named)
-	Default().Register(literalSubagent)
-
-	unnamed, ok := resolveAgentConfig("")
-	if !ok || unnamed.Name != "" {
-		t.Fatalf("unnamed config = %#v, %v; want empty name", unnamed, ok)
+func TestResolveAgentConfigUsesOnlyBuiltinDefinitions(t *testing.T) {
+	e := builtinTestExecutor()
+	for _, name := range []string{"", "subagent", "researcher", "missing"} {
+		if cfg, ok := e.resolveAgentConfig(name); ok || cfg != nil {
+			t.Errorf("unexpected role %q: %+v", name, cfg)
+		}
 	}
-	resolved, ok := resolveAgentConfig("reviewer")
-	if !ok || resolved != named {
-		t.Fatalf("named config = %#v, %v; want registered config", resolved, ok)
-	}
-	resolved, ok = resolveAgentConfig("subagent")
-	if !ok || resolved != literalSubagent {
-		t.Fatalf("explicit subagent config = %#v, %v; want registered config", resolved, ok)
-	}
-	resolved, ok = resolveAgentConfig("missing")
-	if !ok {
-		t.Fatal("unknown agent name should resolve through the base template")
-	}
-	if resolved.Name != "missing" || !resolved.displayOnly {
-		t.Fatalf("unknown agent config = %#v; want display-only name", resolved)
-	}
-	if resolved.SystemPrompt != "" || len(resolved.Skills) != 0 || resolved.AllowTools != nil || resolved.DenyTools != nil {
-		t.Fatalf("display-only config inherited custom behavior: %#v", resolved)
+	if cfg, ok := e.resolveAgentConfig("reviewer"); !ok || cfg.Name != "reviewer" {
+		t.Fatalf("reviewer did not resolve: %+v", cfg)
 	}
 }
 
@@ -1125,13 +1105,13 @@ func TestExecutorDisabledToolsCopiesInputAndSnapshot(t *testing.T) {
 func TestExecutorUsesRegistryCapturedAtConstruction(t *testing.T) {
 	old := Default()
 	projectA := NewRegistry()
-	projectA.Register(&AgentConfig{Name: "reviewer", Description: "Project A"})
+	projectA.Register(&AgentConfig{Name: "reviewer", Source: "builtin", Description: "Project A"})
 	SetDefaultRegistry(projectA)
 	t.Cleanup(func() { SetDefaultRegistry(old) })
 
 	executor := NewExecutor(nil, "/project-a", "model", nil)
 	projectB := NewRegistry()
-	projectB.Register(&AgentConfig{Name: "reviewer", Description: "Project B"})
+	projectB.Register(&AgentConfig{Name: "reviewer", Source: "builtin", Description: "Project B"})
 	SetDefaultRegistry(projectB)
 
 	config, ok := executor.resolveAgentConfig("reviewer")
@@ -1200,7 +1180,7 @@ func TestRequestPermissionModeStoreWriteToggle(t *testing.T) {
 	if err := storeOnly.InitStores(tmpCwd); err != nil {
 		t.Fatalf("InitStores: %v", err)
 	}
-	storeOnly.Register(&AgentConfig{Name: "writer", PermissionMode: PermissionDefault})
+	storeOnly.Register(&AgentConfig{Name: "implementer", Source: "builtin", PermissionMode: PermissionDefault})
 	SetDefaultRegistry(storeOnly)
 	t.Cleanup(func() { SetDefaultRegistry(old) })
 
@@ -1208,25 +1188,25 @@ func TestRequestPermissionModeStoreWriteToggle(t *testing.T) {
 	executor.SetParentPermissionMode(func() PermissionMode { return PermissionDefault })
 
 	// Before toggle: normal mode is read/explore-only.
-	cfg, ok := executor.resolveAgentConfig("writer")
+	cfg, ok := executor.resolveAgentConfig("implementer")
 	if !ok {
 		t.Fatal("missing writer agent")
 	}
-	if got := executor.requestPermissionMode(cfg, tool.AgentExecRequest{Agent: "writer"}); got != PermissionExplore {
+	if got := executor.requestPermissionMode(cfg, tool.AgentExecRequest{Agent: "implementer"}); got != PermissionExplore {
 		t.Fatalf("pre-toggle mode = %q, want explore", got)
 	}
 
 	// Toggle write on at project level.
-	if err := Default().SetWriteEnabled("writer", true, false); err != nil {
+	if err := Default().SetWriteEnabled("implementer", true, false); err != nil {
 		t.Fatalf("SetWriteEnabled: %v", err)
 	}
-	cfg2, _ := executor.resolveAgentConfig("writer")
-	if got := executor.requestPermissionMode(cfg2, tool.AgentExecRequest{Agent: "writer"}); got != PermissionExplore {
+	cfg2, _ := executor.resolveAgentConfig("implementer")
+	if got := executor.requestPermissionMode(cfg2, tool.AgentExecRequest{Agent: "implementer"}); got != PermissionExplore {
 		t.Fatalf("post-toggle mode = %q, want explore", got)
 	}
 
 	// Explicit explore still wins over store toggle.
-	if got := executor.requestPermissionMode(cfg2, tool.AgentExecRequest{Agent: "writer", Mode: "explore"}); got != PermissionExplore {
+	if got := executor.requestPermissionMode(cfg2, tool.AgentExecRequest{Agent: "implementer", Mode: "explore"}); got != PermissionExplore {
 		t.Fatalf("store toggle + explore override = %q, want explore", got)
 	}
 }
@@ -1275,19 +1255,9 @@ func TestPermissionModeFromOperationMode(t *testing.T) {
 	}
 }
 
-func TestUnnamedAgentUsesUnlimitedSteps(t *testing.T) {
-	config, ok := resolveAgentConfig("")
-	if !ok {
-		t.Fatal("unnamed agent config not found")
-	}
-	if config.Name != "" {
-		t.Fatalf("unnamed agent name = %q, want empty", config.Name)
-	}
-	if config.MaxSteps != 0 {
-		t.Fatalf("unnamed agent max steps = %d, want 0 (unlimited)", config.MaxSteps)
-	}
-	if configs := NewRegistry().ListConfigs(); len(configs) != 0 {
-		t.Fatalf("registry should have no built-in agent definitions, got %+v", configs)
+func TestUnnamedAgentRejected(t *testing.T) {
+	if cfg, ok := builtinTestExecutor().resolveAgentConfig(""); ok || cfg != nil {
+		t.Fatalf("unnamed agent resolved: %+v", cfg)
 	}
 }
 

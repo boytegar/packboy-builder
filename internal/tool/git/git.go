@@ -68,7 +68,7 @@ func (t *GitTool) Execute(ctx context.Context, params map[string]any, cwd string
 	case "status":
 		args = []string{"status", "--short"}
 	case "diff":
-		args = []string{"diff"}
+		args = []string{"diff", "--no-ext-diff", "--no-textconv"}
 		if tool.GetBool(params, "staged") {
 			args = append(args, "--cached")
 		}
@@ -87,7 +87,7 @@ func (t *GitTool) Execute(ctx context.Context, params map[string]any, cwd string
 			args = append(args, "--", target)
 		}
 	case "show":
-		args = []string{"show", "--stat"}
+		args = []string{"show", "--stat", "--no-ext-diff", "--no-textconv"}
 		target := tool.GetString(params, "target")
 		if target != "" {
 			args = append(args, target)
@@ -96,7 +96,7 @@ func (t *GitTool) Execute(ctx context.Context, params map[string]any, cwd string
 		return toolresult.NewErrorResult(t.Name(), fmt.Sprintf("invalid action %q: action must be one of: status, diff, log, show", action))
 	}
 
-	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-optional-locks", "-c", "core.fsmonitor=false"}, args...)...)
 	if cwd != "" {
 		cmd.Dir = cwd
 	}

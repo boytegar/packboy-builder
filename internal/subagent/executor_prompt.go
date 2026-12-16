@@ -11,6 +11,12 @@ import (
 )
 
 func effectiveToolConstraints(config *AgentConfig, permMode PermissionMode) []string {
+	if config.Source == "builtin" {
+		if permMode == PermissionAcceptEdits {
+			return []string{"Edit, Write, MultiEdit, and MultiWrite only for delegated write_paths; no shell commands"}
+		}
+		return []string{"Read-only tools; no shell commands"}
+	}
 	constraints := config.AllowTools.ConstrainedDisplayNames()
 	if NormalizePermissionMode(string(permMode)) != PermissionExplore ||
 		(config.AllowTools != nil && !config.AllowTools.HasName(tool.ToolBash)) {

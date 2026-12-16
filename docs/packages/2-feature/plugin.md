@@ -8,15 +8,16 @@ layer: feature
 > 中文版本：[`plugin.zh.md`](plugin.zh.md)
 
 Plugin loader, installer, marketplace, and aggregator. A plugin is a
-single package (directory) that may contribute skills, subagent
-definitions, slash commands, MCP servers, hooks, and env vars — this
+single package (directory) that may contribute skills,
+slash commands, MCP servers, hooks, and env vars. Plugins that define subagents
+are rejected. This
 package discovers them, enables/disables them, and exposes their
 contributions to the consuming feature packages.
 
 ## Purpose
 
 Packboy Builder's "everything else" extension surface. Plugins are how a user
-installs a bundle of skills + agents + commands + MCP servers + hooks in
+installs a bundle of skills + commands + MCP servers + hooks in
 one shot. This package handles install/uninstall, marketplace lookup,
 load order, and the cross-cutting callbacks that let `skill`, `subagent`,
 `command`, `mcp`, `hook`, and `setting` see what each enabled plugin

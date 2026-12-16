@@ -142,12 +142,11 @@ func builtinCommandHandlers() map[string]slashCommandHandler {
 	}
 }
 
-// handlePersonaCommand switches the active persona. Bare /persona opens the
-// interactive picker; /persona <name> switches directly ("default" or empty
-// clears the override back to Packboy Builder's built-ins).
+// handlePersonaCommand opens the picker for /persona and /persona list.
+// /persona <name> switches directly; "default" restores the built-in persona.
 func (c *SlashCommandController) handlePersonaCommand(_ context.Context, args string) (string, tea.Cmd, error) {
 	name := strings.TrimSpace(args)
-	if name == "" {
+	if name == "" || name == "list" {
 		if err := c.env.Input.Persona.EnterSelect(c.env.Width, c.env.Height); err != nil {
 			return "", nil, err
 		}

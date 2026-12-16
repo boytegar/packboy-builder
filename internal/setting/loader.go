@@ -119,6 +119,9 @@ func (l *Loader) Load() (*Data, error) {
 		if err != nil {
 			continue
 		}
+		if err := rejectAgentDefinitions(src.path, data); err != nil {
+			return nil, err
+		}
 		var s Data
 		if err := json.Unmarshal(data, &s); err != nil {
 			log.Logger().Warn("failed to parse config file", zap.String("path", src.path), zap.Error(err))
@@ -167,10 +170,25 @@ func (l *Loader) Load() (*Data, error) {
 	return settings, nil
 }
 
+func rejectAgentDefinitions(path string, data []byte) error {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(data, &fields) == nil {
+		for key := range fields {
+			if strings.EqualFold(key, "agents") || strings.EqualFold(key, "subagents") {
+				return fmt.Errorf("%s: unsupported %q field; remove external agent definitions and use a built-in role with a skill or task brief", path, key)
+			}
+		}
+	}
+	return nil
+}
+
 // LoadFile loads settings from a specific file.
 func (l *Loader) LoadFile(path string) (*Data, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
+		return nil, err
+	}
+	if err := rejectAgentDefinitions(path, data); err != nil {
 		return nil, err
 	}
 	var s Data

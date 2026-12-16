@@ -5,8 +5,7 @@ layer: feature
 
 # subagent
 
-Registry of agent definitions (markdown-defined personas with their own
-system prompt, tool subset, and permission mode) plus the **Executor**
+Registry of four built-in roles plus the **Executor**
 that spawns foreground or background `core.Agent` instances from within the
 main agent's tool loop.
 
@@ -81,19 +80,14 @@ func ResetDefaultRegistry()           // test-only
 
 - `Registry` (`registry.go`) — `AgentConfig` map keyed by name, plus
   enable state stores (user + project).
-- `builtin.go` — built-in agent definitions (e.g. `researcher`) registered
-  automatically at load time. User/project agent files with the same name
-  override built-ins.
+- `builtin.go` — fixed `implementer`, `planner`, `explorer`, and `reviewer` catalog.
 - `Executor` (`executor.go`) — spawns a `core.Agent` for one subagent
   invocation, manages its lifecycle (workspace, permission gate, hooks,
   session persistence), and returns the aggregated result.
 - `executor_prompt.go` / `executor_run.go` / `executor_session.go` —
   split executor concerns (charter assembly, run loop, session attribution).
-- `loader.go` — reads markdown agent definitions from `.pcb/agents/`
-  (project, then user), `.claude/agents/` (Claude Code compatible), and
-  plugin paths; lower-priority sources load first so higher ones win by
-  name. Accepts alias frontmatter keys (`tools`, `allowed-tools`,
-  `permission-mode`) alongside the canonical ones.
+- `loader.go` — diagnoses and skips legacy external definitions.
+- `write_scope.go` — checks every scoped write target.
 - `match.go` — `ToolList` pattern matching (allow/deny semantics) shared
   with the permission gate.
 - `activity_tools.go` — decorator around the worker's tools that streams
@@ -112,8 +106,7 @@ func ResetDefaultRegistry()           // test-only
   the same agent id `SubagentStart` carried. Subagents are one-shot: a run
   is not resumable; to continue a line of work, spawn a fresh subagent.
 - The agent model is flat: only the main conversation spawns subagents. The
-  `Agent` tool is parent-only in `tool.Set`, so a subagent never sees it —
-  nothing to enforce at runtime.
+  `Agent` tool is parent-only; the executor also rejects nested runs.
 - Concurrency: multiple executors may run in parallel; the registry is
   RWMutex-protected.
 

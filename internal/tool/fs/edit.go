@@ -112,7 +112,7 @@ func (t *EditTool) ExecuteApproved(ctx context.Context, params map[string]any, c
 	if info, err := os.Stat(filePath); err == nil {
 		mode = info.Mode()
 	}
-	if err := os.WriteFile(filePath, []byte(newContent), mode); err != nil {
+	if err := writeToolFile(ctx, filePath, []byte(newContent), mode); err != nil {
 		return toolresult.NewErrorResult(t.Name(), "failed to write file: "+err.Error())
 	}
 	recordFileWritten(filePath)

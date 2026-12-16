@@ -17,7 +17,7 @@ func writeAgentFile(t *testing.T, dir, name, frontmatter string) {
 	}
 }
 
-func TestLoadAgentsProjectOverridesClaudeCompat(t *testing.T) {
+func TestLoadAgentsRejectsExternalOverrides(t *testing.T) {
 	SetDefaultRegistry(NewRegistry())
 	t.Cleanup(ResetDefaultRegistry)
 
@@ -33,8 +33,8 @@ func TestLoadAgentsProjectOverridesClaudeCompat(t *testing.T) {
 	if !ok {
 		t.Fatal("reviewer not registered")
 	}
-	if config.Description != "pcb project reviewer" {
-		t.Fatalf("description = %q, want the .pcb definition to win", config.Description)
+	if config.Source != "builtin" || config.Description == "pcb project reviewer" || config.Description == "claude compat reviewer" {
+		t.Fatalf("external definition overrode built-in: %+v", config)
 	}
 }
 

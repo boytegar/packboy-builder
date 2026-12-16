@@ -8,32 +8,28 @@ import (
 func TestSwarmPersonaOverlayBoundsSubagentScope(t *testing.T) {
 	persona := swarmPersonaOverlay()
 	for _, want := range []string{
-		"**Subagent scope is bounded**",
-		"at most three directly-related files",
-		"exact target/fallback file path(s)",
-		"a stop condition",
+		"write_paths",
+		"one writer per file",
+		"primary target",
+		"stop condition",
 	} {
-		if !strings.Contains(persona.Behavior, want) {
-			t.Errorf("swarm behavior missing %q", want)
+		if !strings.Contains(persona.Rules, want) {
+			t.Errorf("swarm rules missing %q", want)
 		}
 	}
 }
 
-func TestSwarmPersonaOverlayPrefersManyBoundedSubagents(t *testing.T) {
+func TestSwarmPersonaOverlayUsesFixedRoles(t *testing.T) {
 	persona := swarmPersonaOverlay()
 	for _, want := range []string{
-		"Many bounded subagents beat one broad subagent",
-		"Four to six parallel bounded units",
-		"tool-use budget",
-		"no-progress guard",
+		"explorer", "planner", "implementer", "reviewer",
 	} {
 		if !strings.Contains(persona.Behavior, want) {
 			t.Errorf("swarm behavior missing %q", want)
 		}
 	}
 	for _, want := range []string{
-		"Prefer more subagents over one large subagent",
-		"more than ~3 related files",
+		"foreground results", "verify before reporting",
 	} {
 		if !strings.Contains(persona.Rules, want) {
 			t.Errorf("swarm rules missing %q", want)

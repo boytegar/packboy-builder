@@ -9,7 +9,7 @@ import (
 var agentRunOpts app.AgentRunOptions
 
 func init() {
-	agentRunCmd.Flags().StringVar(&agentRunOpts.Name, "name", "", "Optional agent name")
+	agentRunCmd.Flags().StringVar(&agentRunOpts.Name, "name", "", "Required role: implementer, planner, explorer, or reviewer")
 	agentRunCmd.Flags().StringVar(&agentRunOpts.Prompt, "prompt", "", "Task prompt")
 	agentRunCmd.Flags().StringVar(&agentRunOpts.Model, "model", "", "Model override")
 	agentRunCmd.Flags().IntVar(&agentRunOpts.MaxSteps, "max-steps", 0, "Maximum LLM inference steps (0 = unlimited)")
@@ -29,7 +29,7 @@ var agentRunCmd = &cobra.Command{
 	Long: `Run an agent in headless mode without TUI.
 
 Example:
-  pcb agent run --prompt "find main.go"`,
+  pcb agent run --name explorer --prompt "find main.go"`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return app.RunAgent(agentRunOpts)
 	},
