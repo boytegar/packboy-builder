@@ -236,7 +236,8 @@ type OperationModeParams struct {
 	InputTokens       int
 	InputLimit        int
 	ModelName         string
-	WriteModelName    string // default model for write-enabled subagents (swarm); shown when set and distinct from ModelName
+	ModelSpeed        float64 // latest output tokens/sec; zero means unavailable
+	WriteModelName    string  // default model for write-enabled subagents (swarm); shown when set and distinct from ModelName
 	StatusMessage     string
 	ConversationCost  llm.CostTotal
 	Compressions      int // session compact count, drives the "compacted ×N" badge
@@ -458,8 +459,21 @@ func renderStatusCluster(p OperationModeParams) string {
 		prioCost          = 5
 	)
 
+	modelLabel := p.ModelName
+	if p.ModelSpeed > 0 {
+		var speed string
+		if p.ModelSpeed < 1 {
+			speed = fmt.Sprintf("%.2g", p.ModelSpeed)
+		} else {
+			speed = fmt.Sprintf("%.0f", p.ModelSpeed)
+		}
+		label := fmt.Sprintf("%s (%stok/s)", p.ModelName, speed)
+		if lipgloss.Width(label) <= p.Width {
+			modelLabel = label
+		}
+	}
 	segments := []statusSegment{
-		{text: muted.Render(p.ModelName), priority: prioModelName},
+		{text: muted.Render(modelLabel), priority: prioModelName},
 	}
 	if p.WriteModelName != "" && p.WriteModelName != p.ModelName {
 		segments = append(segments, statusSegment{

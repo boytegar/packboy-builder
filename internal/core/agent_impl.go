@@ -879,6 +879,7 @@ func (a *agent) streamInfer(ctx context.Context) (*InferResponse, error) {
 	inferCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
+	started := time.Now()
 	chunks, err := a.llm.Infer(inferCtx, InferRequest{
 		System:   sys,
 		Messages: msgs,
@@ -919,11 +920,14 @@ func (a *agent) streamInfer(ctx context.Context) (*InferResponse, error) {
 			if chunk.Err != nil {
 				return nil, fmt.Errorf("infer: %w", chunk.Err)
 			}
+			if chunk.Done && chunk.Response != nil {
+				// Leave the provider's response untouched; the outbox may retain it.
+				completed := *chunk.Response
+				completed.InferDuration = time.Since(started)
+				resp = &completed
+			}
 			if chunk.Text != "" || chunk.Thinking != "" || chunk.Done {
 				a.emit(ctx, ChunkEvent(a.id, chunk))
-			}
-			if chunk.Done {
-				resp = chunk.Response
 			}
 		case <-idle.C:
 			// The stream went silent (connection alive but no bytes —

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -110,6 +111,47 @@ func newRetryAgent(t *testing.T, llm LLM, maxRetries int, timeout time.Duration)
 	a := ag.(*agent)
 	a.SetMessages([]Message{UserMessage("hi", nil)})
 	return a
+}
+
+type timedLLM struct{}
+
+func (timedLLM) InputLimit() int { return 0 }
+
+func (timedLLM) Infer(_ context.Context, _ InferRequest) (<-chan Chunk, error) {
+	time.Sleep(time.Second) // request setup / first-token wait
+	ch := make(chan Chunk)
+	go func() {
+		defer close(ch)
+		ch <- Chunk{Text: "ok"}
+		time.Sleep(time.Second)
+		ch <- Chunk{Done: true, Response: &InferResponse{
+			StopReason: StopEndTurn, Usage: Usage{OutputTokens: 150},
+		}}
+		time.Sleep(time.Second) // teardown is not part of the measured response
+	}()
+	return ch, nil
+}
+
+func TestPostInferReportsRequestThroughFinalChunkDuration(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var resp *InferResponse
+		ag := NewAgent(Config{
+			ID: "test", LLM: timedLLM{}, System: NewSystem(), Tools: NewTools(),
+			OnEvent: func(ev Event) {
+				if ev.Type == PostInfer {
+					resp, _ = ev.Response()
+				}
+			},
+		})
+		a := ag.(*agent)
+		a.SetMessages([]Message{UserMessage("hi", nil)})
+		if _, err := a.ThinkAct(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if resp == nil || resp.InferDuration != 2*time.Second || resp.OutputTokens != 150 {
+			t.Fatalf("PostInfer response = %+v, want 150 output tokens over 2s", resp)
+		}
+	})
 }
 
 func TestThinkActRetriesTransientStreamError(t *testing.T) {

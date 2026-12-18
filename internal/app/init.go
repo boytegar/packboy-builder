@@ -9,7 +9,6 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/boytegar/packboy-builder/internal/agent"
-	"github.com/boytegar/packboy-builder/internal/app/input"
 	"github.com/boytegar/packboy-builder/internal/app/kit/suggest"
 	"github.com/boytegar/packboy-builder/internal/command"
 	"github.com/boytegar/packboy-builder/internal/confdir"
@@ -104,7 +103,6 @@ func initExtensions(cwd string) {
 	persona.Initialize(cwd)
 	command.Initialize(command.Options{
 		CWD:                cwd,
-		DynamicProviders:   []func() []command.Info{skillCommandInfos},
 		PluginCommandPaths: pluginCommandPaths,
 	})
 	if err := subagent.Initialize(subagent.Options{CWD: cwd, PluginAgentPaths: pluginAgentPaths}); err != nil {
@@ -157,7 +155,6 @@ func (m *model) reloadProjectServices(cwd string) {
 
 	command.Initialize(command.Options{
 		CWD:                cwd,
-		DynamicProviders:   []func() []command.Info{skillCommandInfos},
 		PluginCommandPaths: pluginCommandPaths,
 	})
 	m.services.Command = command.Default()
@@ -307,8 +304,4 @@ func (a *agentRegistryAdapter) GetWriteEnabledAt(userLevel bool) map[string]bool
 
 func (a *agentRegistryAdapter) SetWriteEnabled(name string, enabled bool, userLevel bool) error {
 	return a.reg.SetWriteEnabled(name, enabled, userLevel)
-}
-
-func skillCommandInfos() []command.Info {
-	return input.SkillCommandInfos()
 }

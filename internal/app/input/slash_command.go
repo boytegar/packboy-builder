@@ -19,6 +19,7 @@ import (
 	"github.com/boytegar/packboy-builder/internal/confdir"
 	"github.com/boytegar/packboy-builder/internal/core"
 	"github.com/boytegar/packboy-builder/internal/cron"
+	"github.com/boytegar/packboy-builder/internal/graph"
 	"github.com/boytegar/packboy-builder/internal/llm"
 	"github.com/boytegar/packboy-builder/internal/mcp"
 	"github.com/boytegar/packboy-builder/internal/persona"
@@ -139,6 +140,7 @@ func builtinCommandHandlers() map[string]slashCommandHandler {
 		"selflearn-demo": (*SlashCommandController).handleSelflearnDemoCommand,
 		"add":            (*SlashCommandController).handleAddCommand,
 		"reindex":        (*SlashCommandController).handleReindexCommand,
+		"graph":          (*SlashCommandController).handleGraphCommand,
 	}
 }
 
@@ -176,10 +178,6 @@ func (c SlashCommandController) Execute(ctx context.Context, inputText string) (
 
 	if result, followUp, handled := c.executeBuiltinCommand(ctx, cmdName, args); handled {
 		return result, followUp, true
-	}
-
-	if sk, ok := lookupSkill(c.env.Skill, cmdName); ok {
-		return c.executeSkillSlashCommand(sk, args), c.env.HandleSkillInvocation(), true
 	}
 
 	if pc, ok := c.env.Command.IsCustomCommand(cmdName); ok {
@@ -240,17 +238,6 @@ func (c SlashCommandController) executeExitCommand(cmdName string) (string, tea.
 	}
 	c.env.FireSessionEnd("prompt_input_exit")
 	return "", tea.Quit, true
-}
-
-func (c SlashCommandController) executeSkillSlashCommand(sk *skill.Skill, args string) string {
-	if c.env.Skill != nil {
-		c.env.Input.Skill.SetPending(sk.FullName(), c.env.Skill.GetSkillInvocationPrompt(sk.FullName()))
-	}
-	if c.env.Plugin != nil {
-		c.env.Input.Skill.PendingPluginRoot = plugin.FindPluginRootForPath(sk.SkillDir)
-	}
-	c.env.Input.Skill.PendingArgs = formatSlashInvocation(sk.FullName(), args)
-	return ""
 }
 
 func (c SlashCommandController) executeCustomCommand(pc *command.CustomCommand, args string) string {
@@ -503,6 +490,11 @@ func (c *SlashCommandController) handleSelflearnDemoCommand(_ context.Context, _
 	}
 	c.env.RunSelfLearnDemo()
 	return "", nil, nil
+}
+
+func (c *SlashCommandController) handleGraphCommand(_ context.Context, args string) (string, tea.Cmd, error) {
+	result, err := graph.RunWorkspace(c.env.Cwd, args)
+	return result, nil, err
 }
 
 func (c *SlashCommandController) handleSearchCommand(_ context.Context, _ string) (string, tea.Cmd, error) {
@@ -952,10 +944,6 @@ func (c *SlashCommandController) handleCompactCommand(_ context.Context, args st
 	return "", tea.Batch(c.env.SpinnerTickCmd(), conv.CompactCmd(c.env.BuildCompactRequest(c.env.Conversation.Compact.SummaryFocus, "manual"))), nil
 }
 
-func lookupSkill(svc *skill.Registry, cmd string) (*skill.Skill, bool) {
-	return LookupSkill(svc, cmd)
-}
-
 func unknownCommandResult(cmd string) string {
 	return fmt.Sprintf("Unknown command: /%s\nType /help for available commands.", cmd)
 }
@@ -965,23 +953,6 @@ type TriggerReindexMsg struct{}
 
 func (c *SlashCommandController) handleReindexCommand(ctx context.Context, args string) (string, tea.Cmd, error) {
 	return "", func() tea.Msg { return TriggerReindexMsg{} }, nil
-}
-
-func SkillCommandInfos() []command.Info {
-	svc := skill.DefaultIfInit()
-	if svc == nil {
-		return nil
-	}
-	enabled := svc.GetEnabled()
-	infos := make([]command.Info, 0, len(enabled))
-	for _, sk := range enabled {
-		description := sk.Description
-		if sk.ArgumentHint != "" {
-			description += " " + sk.ArgumentHint
-		}
-		infos = append(infos, command.Info{Name: sk.FullName(), Description: description})
-	}
-	return infos
 }
 
 func shouldPreserveCommandInConversation(inputText string) bool {

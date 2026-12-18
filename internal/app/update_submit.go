@@ -35,9 +35,24 @@ const visionPrePassTimeout = 60 * time.Second
 // already streaming, queues for later; otherwise runs the submission
 // pipeline.
 func (m *model) handleSubmit() tea.Cmd {
+	return m.submitInput(strings.TrimSpace(m.userInput.FullValue()))
+}
+
+func (m *model) submitInput(raw string) tea.Cmd {
 	m.userInput.PromptSuggestion.Clear()
 
-	raw := strings.TrimSpace(m.userInput.FullValue())
+	// Model settings can open while a turn is active; other commands retain
+	// the normal queue and compaction guards.
+	if strings.EqualFold(raw, "/models") {
+		m.userInput.Reset()
+		result, cmd, _ := m.executeCommand(context.Background(), raw)
+		if result != "" {
+			m.conv.AddNotice(result)
+			return tea.Batch(append(m.CommitMessages(), cmd)...)
+		}
+		return cmd
+	}
+
 	if raw == "" && len(m.userInput.Images.Pending) == 0 {
 		return nil
 	}

@@ -39,6 +39,12 @@ func truncate(entries []string) []string {
 	return entries
 }
 
+// IsRecordable reports whether text is a history entry, not a bare slash menu trigger.
+func IsRecordable(text string) bool {
+	text = strings.TrimSpace(text)
+	return text != "" && text != "/"
+}
+
 func Load(cwd string) []string {
 	f, err := os.Open(historyFilePath(cwd))
 	if err != nil {
@@ -50,7 +56,7 @@ func Load(cwd string) []string {
 	scanner := bufio.NewScanner(f)
 	scanner.Buffer(make([]byte, 0, 256*1024), 256*1024) // 256KB max line
 	for scanner.Scan() {
-		if entry := unescapeEntry(scanner.Text()); entry != "" {
+		if entry := unescapeEntry(scanner.Text()); IsRecordable(entry) {
 			history = append(history, entry)
 		}
 	}

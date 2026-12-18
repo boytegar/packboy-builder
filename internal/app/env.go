@@ -31,8 +31,10 @@ type env struct {
 	// InputTokens is crush-aligned prompt occupancy (Input + CacheRead) so the
 	// context readout matches window occupancy under prompt caching —
 	// see InferResponse.TotalInputTokens.
-	InputTokens  int
-	OutputTokens int
+	InputTokens      int
+	OutputTokens     int
+	latestSpeedModel llm.CurrentModelInfo
+	latestModelSpeed float64
 	// ConversationCost is the session-cumulative spend shown in the status
 	// bar. It survives ResetContextDisplay (per-compaction) so compaction
 	// doesn't erase prior spend; only ResetTokens (/clear, /new) zeroes it.
@@ -118,6 +120,13 @@ func (m *env) LoadThinkingEffortFromStore() {
 		return
 	}
 	m.ThinkingEffort = m.store.GetThinkingEffort(m.CurrentModel.ModelID)
+}
+
+func (m *env) modelSpeed() float64 {
+	if m.CurrentModel != nil && *m.CurrentModel == m.latestSpeedModel {
+		return m.latestModelSpeed
+	}
+	return 0
 }
 
 func (m *env) GetModelID() string {
@@ -312,6 +321,7 @@ func (m *env) ResetContextDisplay() {
 // ConversationCost and the compaction counter.
 func (m *env) ResetTokens() {
 	m.ResetContextDisplay()
+	m.latestModelSpeed = 0
 	m.ConversationCost = llm.CostTotal{}
 	m.Compressions = 0
 }

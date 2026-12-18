@@ -55,6 +55,7 @@ func builtinCommands() []Info {
 		{Name: "yolo", Description: "Toggle bypass permissions — auto-accept all tool calls (/yolo, /yolo on|off)"},
 		{Name: "name", Description: "Set or change the name of the current conversation session"},
 		{Name: "reindex", Description: "Rebuild code graph and symbol index in .pcb/code_index.db"},
+		{Name: "graph", Description: "Import and query a local knowledge graph or analyze a task DAG"},
 		{Name: "quit", Description: "Exit the application (/exit also works)"},
 	}
 }

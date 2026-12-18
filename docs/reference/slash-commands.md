@@ -32,6 +32,7 @@ Slash commands are typed directly in the TUI input box. They trigger local UI ac
 | `/evolve` | Configure self-learning (skills and memory) |
 | `/refine` | Review trajectory and apply evidence-backed updates to harness state (prompts, memories, skills, subagent specs) with rollback support |
 | `/yolo` | Toggle bypass permissions — auto-accept all tool calls (`/yolo`, `/yolo on\|off`) |
+| `/graph` | Import/query a local knowledge graph or analyze a task DAG (no LLM required) |
 | `/help` | Show available commands |
 | `/quit` | Exit the application (`/exit` also works) |
 
@@ -55,7 +56,17 @@ structured instruction instead of running a local UI action. They surface in `/h
 |---------|----------|
 | `/simplify` | Review the changed code with 4 parallel cleanup agents (reuse, simplification, efficiency, altitude), then apply the fixes |
 | `/plan` | Plan a feature/change — gather knowledge to ≥90% confidence, ask clarifying questions if below threshold, then write a grounded plan to `notes/active/` |
-| `/graph` | Graph engineering entry point — knowledge graphs (ontology, extraction, fusion, GraphRAG) + task graphs (diamond, stop rule, human gate) |
+
+## Graph Engineering
+
+- `/graph` — show usage; no skill or provider needed.
+- `/graph ingest <file.json>` — import pre-extracted facts. First import requires an `ontology` object with `name`, `entity_types`, and `relations`. Each relation declares `name`, `domain`, and `range`. Optional arrays: `nodes` (`id`, `type`, `label`), `edges` (`id`, `relation`, `subject`, `object`), `events` (`id`, `type`, `trigger`, optional `arguments`). Facts need `provenance` with `source`, `extracted_at` (RFC 3339), and optional `confidence` (0–1). Reimporting identical IDs is safe; conflicts reject the entire import. Data stays in `.pcb/graph.json`.
+- `/graph stats` — count saved nodes, edges, and events.
+- `/graph query <id-or-alias>` — display a node, its direct relations and associated events, with source references. Use an ID if an alias is ambiguous.
+- `/graph task <file.json>` — analyze a JSON object with a `jobs` array. Each job needs an `id` and `name`; `dependencies` lists upstream job IDs. Set `human_gate: true` for irreversible jobs. Output shows parallel levels and gate IDs; no job is executed.
+
+Paths can be absolute or relative to the current workspace. Import files and the saved snapshot are limited to 8 MiB. If a crashed import leaves `.pcb/graph.json.lock`, remove that directory only after confirming no import is running.
+
 
 ## Custom commands
 
@@ -67,6 +78,8 @@ name collision, and any of them overriding a builtin of the same name.
 ## UI Interactions
 
 - Commands are matched against the registry as the user types; a suggestion dropdown appears.
+- **Enter** runs the highlighted command directly; **Tab** only completes its name. A typed command with arguments is submitted as written. Commands that must wait for an active turn still use the input queue.
+- Skill names do not appear in the slash menu. Type `@skill:<name>` in a prompt to invoke a skill. `/skills` still opens the skill manager.
 - Selector commands (`/models`, `/skills`, `/search`, etc.) open a scrollable picker overlay.
 - `/clear` immediately resets the visible conversation.
 - `/think` cycles through effort levels (none / low / medium / high / xhigh) and updates the effort badge above the input and the status bar indicator. Use `/think <level>` to set a specific level directly.

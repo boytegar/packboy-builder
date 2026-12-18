@@ -9,6 +9,17 @@ import (
 	"github.com/boytegar/packboy-builder/internal/setting"
 )
 
+func TestStatusClusterModelSpeed(t *testing.T) {
+	p := OperationModeParams{ModelName: "deepseek", ModelSpeed: 75, WriteModelName: "deepseek", Width: 40}
+	if got := renderStatusCluster(p); !strings.Contains(got, "deepseek (75tok/s)") || strings.Contains(got, "✎") {
+		t.Fatalf("status = %q, want one model with speed", got)
+	}
+	p.Width = len(p.ModelName)
+	if got := renderStatusCluster(p); !strings.Contains(got, "deepseek") || strings.Contains(got, "tok/s") {
+		t.Fatalf("narrow status = %q, want model without speed", got)
+	}
+}
+
 func TestClassifyContextTier_Boundaries(t *testing.T) {
 	cases := []struct {
 		pct  float64

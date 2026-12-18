@@ -170,7 +170,7 @@ func parseEditRequest(params map[string]any) (string, editReplacement, error) {
 	oldString = normalizeLineEndings(oldString)
 	newString = normalizeLineEndings(newString)
 	if newString == oldString {
-		return "", editReplacement{}, &tool.ToolError{Message: "new_string must be different from old_string"}
+		return "", editReplacement{}, &tool.ToolError{Message: "new_string must be different from old_string. No file changes were made. Do not retry with the same arguments. Skip Edit if the desired text is already present; otherwise check the current target block and provide a different new_string."}
 	}
 	return filePath, editReplacement{
 		oldString:  oldString,

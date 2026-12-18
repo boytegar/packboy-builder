@@ -409,7 +409,7 @@ func (m *Model) HandleCwdChange(newCwd string) {
 }
 
 func (m *Model) RecordSubmission(cwd, input string) {
-	if input == "" {
+	if !history.IsRecordable(input) {
 		return
 	}
 	m.History.Items = append(m.History.Items, input)

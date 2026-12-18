@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // StopReason describes why the LLM stopped generating.
@@ -54,6 +55,7 @@ type InferResponse struct {
 	Reasoning         []ReasoningItem // reasoning blocks to echo back (OpenAI stateless backend)
 	ToolCalls         []ToolCall      // tool execution requests
 	StopReason        StopReason
+	InferDuration     time.Duration `json:"-"` // elapsed from request start to the final stream chunk
 	Usage
 }
 

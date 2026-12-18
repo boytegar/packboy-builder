@@ -490,9 +490,11 @@ func (m *model) renderTrackerList() string {
 
 func (m model) renderModeStatus() string {
 	modelName := m.env.GetModelDisplayName()
+	modelSpeed := m.env.modelSpeed()
 	thinkingEffort := m.env.EffectiveThinkingEffort()
 	if status := m.services.Hook.CurrentStatusMessageSafe(); status != "" {
 		modelName = status
+		modelSpeed = 0
 	}
 	// Surface the default write model for write-enabled subagents when it
 	// diverges from the main model, so swarm/agent mode users can see the
@@ -518,6 +520,7 @@ func (m model) renderModeStatus() string {
 		InputTokens:       m.env.InputTokens,
 		InputLimit:        kit.GetEffectiveInputLimitFor(llm.TokenRoleMain, m.services.LLM.Store(), m.env.CurrentModel),
 		ModelName:         modelName,
+		ModelSpeed:        modelSpeed,
 		WriteModelName:    writeModelName,
 		StatusMessage:     m.userInput.Provider.StatusMessage,
 		ConversationCost:  m.env.ConversationCost,

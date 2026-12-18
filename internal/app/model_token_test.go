@@ -4,10 +4,12 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/boytegar/packboy-builder/internal/app/conv"
 	"github.com/boytegar/packboy-builder/internal/app/input"
 	"github.com/boytegar/packboy-builder/internal/core"
+	"github.com/boytegar/packboy-builder/internal/llm"
 	"github.com/boytegar/packboy-builder/internal/todo"
 )
 
@@ -37,6 +39,30 @@ func TestOnTokenUsageUsesLatestCallNotAccumulated(t *testing.T) {
 	}})
 	if m.env.InputTokens != 141300 || m.env.OutputTokens != 25 {
 		t.Fatalf("latest update = in:%d out:%d, want in:141300 out:25 (latest full context, not accumulated)", m.env.InputTokens, m.env.OutputTokens)
+	}
+}
+
+func TestLatestModelSpeed(t *testing.T) {
+	m := &model{}
+	deepseek := &llm.CurrentModelInfo{ModelID: "deepseek", Provider: llm.DeepSeek}
+	m.env.CurrentModel = deepseek
+	if got := m.env.modelSpeed(); got != 0 {
+		t.Fatalf("speed before any inference = %v, want 0", got)
+	}
+	m.OnTokenUsage(&core.InferResponse{
+		Usage: core.Usage{InputTokens: 400, OutputTokens: 150}, InferDuration: 2 * time.Second,
+	})
+	if got := m.env.modelSpeed(); got != 75 {
+		t.Fatalf("speed = %v, want 75", got)
+	}
+	m.env.CurrentModel = &llm.CurrentModelInfo{ModelID: "deepseek", Provider: llm.OpenAI}
+	if got := m.env.modelSpeed(); got != 0 {
+		t.Fatalf("speed for another provider = %v, want 0", got)
+	}
+	m.env.CurrentModel = deepseek
+	m.OnTokenUsage(&core.InferResponse{Usage: core.Usage{OutputTokens: 150}})
+	if got := m.env.modelSpeed(); got != 0 {
+		t.Fatalf("speed without timing = %v, want 0", got)
 	}
 }
 

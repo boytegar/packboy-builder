@@ -13,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/boytegar/packboy-builder/internal/app/kit"
+	"github.com/boytegar/packboy-builder/internal/app/kit/suggest"
 	"github.com/boytegar/packboy-builder/internal/llm"
 	"github.com/boytegar/packboy-builder/internal/tool"
 )
@@ -40,6 +41,20 @@ func (m *model) routeKeypress(msg tea.KeyMsg) (tea.Cmd, bool) {
 
 	if c, ok := m.userInput.HandleImageSelectKey(msg); ok {
 		return c, ok
+	}
+	if msg.String() == "enter" && m.userInput.Queue.SelectIdx < 0 {
+		// Enter submits a slash selection without inserting it in the composer.
+		// Tab and @ mentions still use the regular completion path.
+		suggestions := &m.userInput.Suggestions
+		if suggestions.IsVisible() && suggestions.GetSuggestionType() != suggest.TypeFile {
+			raw := strings.TrimSpace(m.userInput.FullValue())
+			if selected := suggestions.GetSelected(); selected != "" {
+				if !strings.ContainsAny(raw, " \t\r\n") {
+					raw = selected
+				}
+				return m.submitInput(raw), true
+			}
+		}
 	}
 	if c, ok := m.userInput.HandleSuggestionKey(msg); ok {
 		return c, ok

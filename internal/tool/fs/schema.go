@@ -48,7 +48,8 @@ func (t *EditTool) Schema() core.ToolSchema {
 		Name: "Edit",
 		Description: `Performs exact string replacement in a file.
 
-- Requires a current view: Read first, unless successful Write/Edit already observed the file this session. Re-read after external changes.
+- Read the target block if its current text is not already known from Read or a successful Write/Edit. Re-read after external changes.
+- Compare old_string and new_string before calling Edit. Skip Edit if the desired text is already present.
 - old_string must match the file exactly after stripping Read's line-number prefix (preserve indentation) and must be unique — add surrounding context if not, or set replace_all to change every occurrence. Trailing-whitespace-only mismatches apply automatically; other whitespace slips fail with the actual lines echoed.
 - Apply several changes to one file with multiple Edit calls in one message; they run in order.
 - Do not Read and Edit the same file in one message.`,

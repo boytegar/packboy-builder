@@ -11,6 +11,33 @@ import (
 	"github.com/boytegar/packboy-builder/internal/core"
 )
 
+func TestHistoryNavigationSkipsBareSlash(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	cwd := t.TempDir()
+	m := New(cwd, 40, nil, SelectorDeps{})
+	for _, entry := range []string{"first prompt", "/", "/help", "  /  "} {
+		m.RecordSubmission(cwd, entry)
+	}
+
+	m.Textarea.SetValue("draft")
+	for _, step := range []struct {
+		move func()
+		want string
+	}{
+		{m.HistoryUp, "/help"},
+		{m.HistoryUp, "first prompt"},
+		{m.HistoryDown, "/help"},
+		{m.HistoryDown, "draft"},
+	} {
+		step.move()
+		if got := m.Textarea.Value(); got != step.want {
+			t.Fatalf("history navigation recalled %q; want %q", got, step.want)
+		}
+	}
+}
+
 // The box has to cover every row the textarea actually draws, or the viewport
 // silently clips the overflow. Predicting that by counting characters is what
 // the textarea's own soft-wrap already does exactly — including word-wrap

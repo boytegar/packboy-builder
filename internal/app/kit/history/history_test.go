@@ -1,6 +1,30 @@
 package history
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+)
+
+func TestLoadSkipsLegacyBareSlash(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	cwd := filepath.Join(home, "workspace")
+	path := historyFilePath(cwd)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("first prompt\n/\n/help\n  /  \n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{"first prompt", "/help"}
+	if got := Load(cwd); !slices.Equal(got, want) {
+		t.Fatalf("Load() = %q; want %q", got, want)
+	}
+}
 
 func TestEscapeUnescapeRoundTrip(t *testing.T) {
 	tests := []struct {

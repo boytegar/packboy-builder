@@ -18,9 +18,6 @@ var simplifyPrompt string
 //go:embed prompts/plan.md
 var planPrompt string
 
-//go:embed prompts/graph.md
-var graphPrompt string
-
 //go:embed prompts/context-generate.md
 var contextGeneratePrompt string
 
@@ -45,12 +42,6 @@ func builtinPromptCommands() []CustomCommand {
 			Name:        "plan",
 			Description: "Plan a feature/change — gather knowledge to ≥90% confidence, ask clarifying questions if below threshold, then write a grounded plan to notes/active/",
 			Body:        planPrompt,
-			Scope:       scopeBuiltin,
-		},
-		{
-			Name:        "graph",
-			Description: "Graph engineering entry point — knowledge graphs (ontology, extraction, fusion, GraphRAG) + task graphs (diamond, stop rule, human gate)",
-			Body:        graphPrompt,
 			Scope:       scopeBuiltin,
 		},
 	}

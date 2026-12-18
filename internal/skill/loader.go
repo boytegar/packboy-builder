@@ -1,6 +1,7 @@
 package skill
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -191,6 +192,17 @@ func (l *loader) loadAll() (map[string]*Skill, error) {
 			baseName := strings.ToLower(info.Name())
 			if baseName != "skill.md" {
 				return nil
+			}
+
+			if sp.scope == ScopeBuiltin {
+				// Ignore obsolete built-in skills left in the cache by older builds.
+				rel, err := filepath.Rel(sp.path, path)
+				if err != nil {
+					return nil
+				}
+				if _, err := fs.Stat(builtinFS, "builtin/"+filepath.ToSlash(rel)); err != nil {
+					return nil
+				}
 			}
 
 			skill, err := l.loadSkillFile(path, sp.scope, sp.namespace)

@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [v1.25.1] - 2026-12-19
+
+Detailed per-change notes are in [changelog/19-12-2026-graph-native-command-input-ux-and-model-speed.md](changelog/19-12-2026-graph-native-command-input-ux-and-model-speed.md).
+
 ## [v1.25.0] - 2026-12-16
 
 ### Added

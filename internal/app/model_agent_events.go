@@ -36,8 +36,14 @@ func (m *model) OnTokenUsage(resp *core.InferResponse) {
 	// (see InferResponse.TotalInputTokens).
 	m.env.InputTokens = resp.TotalInputTokens()
 	m.env.OutputTokens = resp.OutputTokens
+	m.env.latestModelSpeed = 0
 
 	if m.env.CurrentModel != nil {
+		if resp.OutputTokens > 0 && resp.InferDuration > 0 {
+			m.env.latestSpeedModel = *m.env.CurrentModel
+			m.env.latestModelSpeed = float64(resp.OutputTokens) / resp.InferDuration.Seconds()
+		}
+		m.forceViewRender = true
 		usage := llm.Usage{
 			InputTokens:         resp.InputTokens,
 			OutputTokens:        resp.OutputTokens,

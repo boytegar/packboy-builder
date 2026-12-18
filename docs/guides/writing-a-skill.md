@@ -1,7 +1,7 @@
 # Writing a Skill
 
 A skill is a markdown file the model can be made aware of, or that the
-user can invoke via a slash command. Skills are the simplest extension
+user can invoke with an `@skill:<name>` mention. Skills are the simplest extension
 surface in Packboy Builder — one file, no install step.
 
 For the system-level design see [`packages/skill.md`](../packages/2-feature/skill.md)
@@ -46,11 +46,11 @@ You are drafting release notes for the version supplied as the argument.
 
 | Field | Required | Purpose |
 |---|---|---|
-| `name` | yes | Slash command name (lowercase, kebab-case). |
+| `name` | yes | Skill name (lowercase, kebab-case). |
 | `description` | yes | One-liner shown in selectors and in the per-turn active-skills reminder. |
-| `namespace` | no | Group prefix (e.g. `git`, `jira`); invoked as `/git:branch-cleanup`. |
+| `namespace` | no | Group prefix (e.g. `git`, `jira`); invoke with `@skill:git:branch-cleanup`. |
 | `allowed-tools` | no | Restrict the skill's tool subset. Default = all tools. |
-| `argument-hint` | no | Hint shown after `/skill-name ` in the autocompleter. |
+| `argument-hint` | no | Describes what context to provide with the invocation. |
 
 ## Bundled Resources (Agent Skills spec)
 
@@ -69,13 +69,13 @@ is actually invoked.
 
 ## The Three Skill States
 
-Each skill is in one of three states; cycle with `/skill`:
+Each skill is in one of three states; cycle with `/skills`:
 
 | State | Effect |
 |---|---|
-| `disable` | Hidden. Not in the slash-command list. Model unaware. |
-| `enable` | Visible as a slash command. Model unaware (user-invoked only). |
-| `active` | Visible as a slash command *and* listed in the per-turn
+| `disable` | Unavailable. Model unaware. |
+| `enable` | Available via `@skill:<name>`. Model unaware (user-invoked only). |
+| `active` | Available via `@skill:<name>` *and* listed in the per-turn
   `skills-directory` reminder so the model can invoke it on its own. |
 
 Default for newly discovered skills is `enable`. State is persisted in
@@ -86,9 +86,9 @@ Default for newly discovered skills is `enable`. State is persisted in
 
 1. Save the SKILL.md as above.
 2. Run `pcb` (or restart your session — skills are discovered at startup).
-3. Type `/skill` to see the new entry and cycle its state to `enable`
+3. Type `/skills` to see the new entry and cycle its state to `enable`
    or `active`.
-4. Invoke it directly: `/release-notes v1.18.0`.
+4. Invoke it directly: `@skill:release-notes v1.18.0`.
 
 ## Sharing It
 

@@ -58,8 +58,19 @@ func TestEditRejectsIdenticalStrings(t *testing.T) {
 	readForEdit(t, filePath, tmpDir)
 
 	res := editOnce(filePath, "hello", "hello", tmpDir)
-	if res.Success || !strings.Contains(res.Error, "must be different") {
-		t.Fatalf("a no-op edit must be rejected, got: %+v", res)
+	if res.Success || !strings.Contains(res.Error, "must be different") ||
+		!strings.Contains(res.Error, "No file changes were made") ||
+		!strings.Contains(res.Error, "Do not retry with the same arguments") {
+		t.Fatalf("a no-op edit must be rejected with recovery guidance, got: %+v", res)
+	}
+}
+
+func TestEditSchemaGuidesModelBeforeReplacement(t *testing.T) {
+	description := new(EditTool).Schema().Description
+	for _, hint := range []string{"Read the target block", "Compare old_string and new_string", "Skip Edit if the desired text is already present"} {
+		if !strings.Contains(description, hint) {
+			t.Errorf("Edit description is missing guidance %q", hint)
+		}
 	}
 }
 

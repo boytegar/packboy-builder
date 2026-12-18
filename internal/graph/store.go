@@ -37,7 +37,7 @@ type Store struct {
 type MergeRecord struct {
 	Timestamp time.Time `json:"timestamp"`
 	Survivor  string    `json:"survivor"` // node ID that survived
-	absorbed  string    `json:"absorbed"` // node ID that was absorbed
+	Absorbed  string    `json:"absorbed"` // node ID that was absorbed
 	Reason    string    `json:"reason,omitempty"`
 }
 

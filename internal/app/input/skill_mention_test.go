@@ -1,14 +1,33 @@
 package input
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/boytegar/packboy-builder/internal/command"
 	"github.com/boytegar/packboy-builder/internal/skill"
 )
+
+func TestSlashDoesNotInvokeSkill(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	reg := skill.NewRegistryForTest(map[string]*skill.Skill{
+		"accessibility": {Name: "accessibility", State: skill.StateEnable},
+	}, nil, nil)
+	ctrl := NewSlashCommandController(SlashCommandEnv{
+		Skill: reg, Command: &command.Registry{}, Input: &Model{},
+		HandleSkillInvocation: func() tea.Cmd { t.Fatal("slash invoked a skill"); return nil },
+	})
+	got, _, handled := ctrl.Execute(context.Background(), "/accessibility")
+	if !handled || !strings.Contains(got, "Unknown command: /accessibility") {
+		t.Fatalf("handled=%t, result=%q", handled, got)
+	}
+}
 
 func TestExtractSkillMentions(t *testing.T) {
 	tests := []struct {

@@ -13,7 +13,7 @@ harness attaches to user messages via the `skills-directory` reminder
 ## Purpose
 
 A skill is a markdown file (with YAML frontmatter) that the model can be
-made aware of (`active`), made invocable via slash command (`enabled`), or
+made aware of (`active`), made invocable via `@skill:<name>` (`enabled`), or
 hidden (`disabled`). This package:
 
 1. Discovers skills across the builtin, plugin, user, project, and
@@ -36,7 +36,7 @@ how-to-author-a-skill guide is tracked in `notes/tech-debt.md`.
 
 The package exposes `*Registry` directly. Skill consumers each use a
 different subset of the registry surface — the TUI selector goes wide
-(`List` / `GetStatesAt` / `SetState`), the slash-command flow uses
+(`List` / `GetStatesAt` / `SetState`), the `@skill:` mention flow uses
 narrow lookups (`Get` / `FindByPartialName` / `GetSkillInvocationPrompt`),
 the system-prompt builder uses one method (`PromptSection`), and the
 session recorder attaches an observer (`SetStateChangeObserver`). No
@@ -96,17 +96,16 @@ func ResetDefaultRegistry()           // test-only
   user, below project); each entry is `~`-expanded and resolved against
   cwd, and the merged user+project list is deduplicated.
 - State (`disable` → `enable` → `active` → `disable`) cycles via
-  `SkillState.NextState()`; the TUI's `/skill` flow uses this.
+  `SkillState.NextState()`; the TUI's `/skills` manager uses this.
 - Active skills render through `PromptSection()` and are delivered to
   the model via the `skills-directory` reminder attached to each user
-  message; enable-only skills surface as slash commands but stay out of
-  the model's awareness entirely.
+  message; enable-only skills are available through `@skill:` but are not
+  advertised to the model in that reminder.
 
 ## Lifecycle
 
 - Construction: `Initialize(Options{CWD, PluginSkillPaths, SkillDirs})` at
-  app startup, before `internal/command` builds its slash-command list.
-  `SkillDirs` comes from `setting.Default().Snapshot().SkillDirs` and is
+  app startup. `SkillDirs` comes from `setting.Default().Snapshot().SkillDirs` and is
   re-resolved on a project reload. Singleton thereafter.
 - Mutation: `SetEnabled` writes through to user or project store
   immediately; in-memory `skills` slice is updated in place.
